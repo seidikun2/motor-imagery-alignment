@@ -79,3 +79,12 @@ class CombinedRun(unittest.TestCase):
                 main(self.args)
         self.assertIn("Encrypted edf_files.zip", errors.getvalue())
         run.assert_not_called()
+
+    def test_no_primary_pairs_preserves_diagnostics(self):
+        from mi_alignment.report import verify
+
+        with self.assertRaisesRegex(SystemExit, "No primary pairs.*source_missing_edf"):
+            main(self.args[1:] + ["--limit", "1"])
+        result = verify(self.output)
+        self.assertEqual(int(result["days"]), 0)
+        self.assertFalse(result.get("estimate"))

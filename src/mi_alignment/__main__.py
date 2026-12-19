@@ -42,8 +42,30 @@ def run(output, data, n, overwrite):
         output,
         f"{output.stat().st_size} bytes, {time.monotonic() - start:.1f} s",
     )
-    if not result["days"]:
-        raise SystemExit("No primary pairs. Inspect report coverage.")
+    # verify() returns CSV fields, including "0" as a nonempty string.
+    if int(result["days"]) == 0:
+        reasons = sorted(
+            {
+                r["reason"]
+                for r in rows
+                if r["k"] == "8"
+                and r["budget"] == 16
+                and r["suffix"] == "own"
+                and r["method"] in ("rotation", "translation")
+                and r["reason"]
+            }
+        )
+        hint = ""
+        if any("missing_edf" in reason for reason in reasons):
+            hint = (
+                " Check --data. For Figshare, select the folder containing "
+                "task-motorimagery_channels.tsv, individual events TSVs and "
+                "edf_files.zip or extracted EDFs."
+            )
+        raise SystemExit(
+            f"No primary pairs. Reasons: {', '.join(reasons)}.{hint} "
+            f"See sessions.csv in {output}."
+        )
     print(
         f"Rotation gain {float(result['estimate']):+.2f} pp, "
         f"{result['participants']}/{n} participants, {result['days']}/{3 * n} days",
