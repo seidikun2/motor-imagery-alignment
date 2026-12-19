@@ -2,7 +2,7 @@
 
 Does compact EEG retain left versus right hand information across days, and does supervised rotation improve decoding beyond marginal translation? This is a within-person development study with a calibrated user. It does not reproduce an earlier experiment.
 
-## Run v0.1.3
+## Run v0.2.0
 
 Install [uv](https://docs.astral.sh/uv/) and use Python 3.11–3.13 (tested on 3.12). From the repository root, install the locked environment and run the offline tests.
 
@@ -10,6 +10,26 @@ Install [uv](https://docs.astral.sh/uv/) and use Python 3.11–3.13 (tested on 3
 uv sync --locked
 uv run --locked python -m unittest discover -s tests -v
 ```
+
+### Stieger 2021 · horizontal control
+
+Point `--stieger` at the external directory containing `S1_Session_1.mat`, `S1_Session_2.mat` and so on. The reader needs the original SciPy-readable MATLAB files with a BCI structure. It does not support MATLAB v7.3/HDF5. It reads one session at a time without moving files, downloading recordings or loading a foundation model.
+
+First run the simulation and a one-person technical check. The reports are `results/stieger/pilot-simulation.zip` and `results/stieger/pilot.zip`. Only the latter describes the local data.
+
+```sh
+uv run --locked python -m mi_alignment --simulate --stieger "/path/to/dados_stieger" --limit 1 --output results/stieger/pilot.zip
+```
+
+Check the pilot's printed hand counts and timing, then `session_audit` in the manifest. Look for exclusion reasons, control offsets near 2 s, run reversals and interpolated central sensors. Missing session 1 prevents transfer for that participant. Missing targets stay missing. A single participant cannot quantify population uncertainty. If the file layout and timing agree, the full command below attempts IDs 1–62 and writes `results/stieger/report.zip`. Only sessions 1–4 are requested. All sessions from 5 onward remain untouched.
+
+```sh
+uv run --locked python -m mi_alignment --stieger "/path/to/dados_stieger"
+```
+
+Use `--limit N` for IDs 1 through N. `--data` selects Ma2022 and cannot be combined with `--stieger`. Both accept `--simulate` for a separate synthetic control. The simulation keeps its original parameters and is not a physiological model of Stieger.
+
+### Ma2022 · left and right hand imagery
 
 For **Figshare 19228725**, extract the outer download into a separate data directory. Point the command at the directory containing `task-motorimagery_channels.tsv`, the individual session events TSVs and `edf_files.zip`. Leave the MATLAB, events and code archives closed. The reader expects matching stems such as `sub-001_ses-01_task-motorimagery_events.tsv` and `sub-001_ses-01_task-motorimagery_eeg.edf`. It reads unencrypted EDF members one at a time or uses extracted EDF files anywhere below that directory. If encrypted, follow the authors' README.txt for access and extract the authorized EDFs locally. Never include a password in the command. This layout has been tested with synthetic fixtures only. Verify the internal filenames, calibration and event columns locally.
 
@@ -41,7 +61,18 @@ uv run --locked python -m mi_alignment --data "/path/to/nm000288"
 
 The default output is `results/alignment/report.zip`. Use a new destination or explicitly pass `--overwrite` to replace an archive. Use a local filesystem supporting hard links for atomic publication without replacement. A run with zero primary pairs writes a diagnostic report and exits unsuccessfully. Keep results outside the input tree. No dataset download, cloud upload or duplicate EEG cache occurs. Only one person is processed at a time. uv and Matplotlib may keep external package and font caches. The temporary ZIP is removed automatically after publication.
 
-## Input evidence and outstanding checks
+## Stieger protocol and audit
+
+Sources include [Stieger et al., Scientific Data (2021)](https://doi.org/10.1038/s41597-021-00883-1), [Figshare 13123148](https://doi.org/10.6084/m9.figshare.13123148), the [authors’ analysis](https://github.com/bfinl/BCI_Data_Paper/tree/933f8562ce37351b7b929ae2f9e9651dc3555631) and the [MOABB description](https://github.com/NeuroTechX/moabb/blob/1e23b5f60eb44f769da14a2b0a1822623ab962b8/moabb/datasets/stieger2021.py). MOABB reports CC BY 4.0. Local file versions and Figshare checksums are unverified. Only synthetic MATLAB fixtures have been validated here.
+
+The input settings follow the documented [Stieger interpolation profile](https://github.com/seidikun2/motor-imagery-foundation-models/blob/a94631f6bab5711e5dab6406cea032b20b81ea7f/configs/stieger_interpolate.yaml) and [time checks](https://github.com/seidikun2/motor-imagery-foundation-models/blob/a94631f6bab5711e5dab6406cea032b20b81ea7f/docs/datasets.md). This independent study evaluates **between-session transfer**. Its BA in percent and paired effects in percentage points should be interpreted separately from within-session validation.
+
+1. Preserve MATLAB cell order. Select `tasknumber=1` before decoding the target. Exclude vertical and 2D tasks even when the target is horizontal. The original codes are 2 left and 1 right. We map them to this project's internal 1 left and 2 right, preserving right as the positive class. Never filter by cursor success. Exclude nonzero artifact flags, invalid targets, invalid timing and nonfinite EEG in the selected window. Each rejection has one primary reason. A complete session is expected to contain six LR runs and 150 LR trials before exclusions. No runs are reconstructed from trial numbers.
+2. Assume target onset at time zero. Validate the original clock from −2 s at 1,000 Hz in seconds or milliseconds to 0.001 sample. Convert MATLAB's one-based `resultind` to a zero-based index. Require the complete window before the result. When duration is available, check that `(resultind − 1 − 2000) / 1000 − triallength` is within one sample of 2 s. The offset summary includes discrepancies. A consistent offset alone cannot prove stimulus timing.
+3. Crop [0.5, 2) s from target onset before any filtering. Keep EEG labels matching MNE's estimated colin27_1005 montage in a stable order. Require C3 and C4 and the same sensor set across compared sessions. Use one-based noisechan indices before channel selection. Interpolate marked EEG by spherical splines on each epoch with MNE in volts, then return to µV. Use the stored reference without additional baseline, notch or amplitude threshold. Apply a fourth-order 5–35 Hz zero-phase Butterworth filter with odd extension by 27 samples within each crop, then polyphase resampling to 200 Hz. OAS and log-power diagnostics use the resulting 300 samples. Continue with the shared source-only geometry and decoding in steps 2–6 below, with the sample count and spectral input replaced as described here.
+4. This pilot measures target decoding in the cue period. Visual evoked responses and task preparation may contribute. Interpolated C3/C4 powers are estimates. The authors’ artifact and sensor flags can reflect later activity. File order and supplied quality flags limit prospective interpretation. Sessions can span training and an intervention gap. The analysis cannot attribute effects to feedback, intervention or learning. No per-trial behavior, raw signals or personal paths enter the ZIP.
+
+## Ma2022 input evidence and outstanding checks
 
 - [Ma et al., Scientific Data (2022)](https://doi.org/10.1038/s41597-022-01647-1), [Figshare v1](https://doi.org/10.6084/m9.figshare.19228725.v1), [MOABB documentation](https://moabb.neurotechx.com/docs/generated/moabb.datasets.Ma2022.html).
 - Implementation evidence comes from the [MOABB EDF loader](https://github.com/NeuroTechX/moabb/blob/5e2a92197a18c6d97cee7c9e3595173b2bdb5c44/moabb/datasets/ma2022.py) and [fixture](https://github.com/NeuroTechX/moabb/blob/develop/moabb/tests/test_ma2022.py). MOABB reports CC BY 4.0, 25 people, five separate days, randomized design, 100 planned trials/day, 74–100 retained and 11,988 total. These are published metadata, not measurements from this run. MOABB reports manual confirmation of >100 µV rejection, baseline correction and 0.5–40 Hz FIR preprocessing before release. Acquisition used M1 reference and AFz ground. We preserve the stored reference.
@@ -50,16 +81,16 @@ The default output is `results/alignment/report.zip`. Use a new destination or e
 - Each retained imagery window contains 1,000 samples at 250 Hz. The EDF concatenates discontinuous 4 s windows. The loader reads labels from events.tsv (1 left, 2 right), checks onset, duration, optional sample indices and code consistency, and never reconstructs events or sorts by label. The MOABB EDF loader also reads sidecar events and marks epoch boundaries. The full trial lengths reported by the protocol and sidecar differ. Neither preparation nor a pre-cue baseline can be recovered here.
 - File order is **unverified as acquisition order**. Counts of label switches and flags for a single contiguous block per class expose obvious class concatenation. Interleaving alone cannot prove chronology. Treat all splits as offline file-order simulations. Evidence linking retained trial indices to original acquisition is required for a sequential claim.
 
-## Fixed analysis
+## Shared transfer design and Ma2022 signal settings
 
-Day 1 is the only source. Days 2, 3 and 4 are independent targets. A missing source prevents transfer for that person. There is no day substitution, random cross-validation or access to day 5.
+Session 1 is the only source. Sessions 2, 3 and 4 are evaluated separately. A missing source prevents transfer for that person. There is no day substitution, random cross-validation or access to day 5.
 
-1. For each epoch independently apply a fourth-order 8–30 Hz Butterworth bandpass (SOS, forward and backward, odd extension by 27 samples). Keep [0.5, 3.5) s of stored imagery, dropping 0.5 s at each edge. This is offline epoch inference. The filter uses the rest of the same epoch only.
-2. Estimate OAS covariance over the 750 centered observations per sensor. Fit the affine-invariant Riemannian tangent reference on source covariances, vectorize symmetric matrices with weighted off-diagonals and standardize from source moments. The full real representation has 435 coordinates. Fit source PCA by full SVD without whitening. Compare full, PCA 8 (primary), 4 and 16 (sensitivity). Skip k above centered numerical rank (largest singular value × max matrix dimension × machine epsilon). Report retained variance fraction and participation ratio (sum of eigenvalues squared as a whole divided by the sum of squared eigenvalues).
+1. For Ma2022 and the synthetic control, independently apply a fourth-order 8–30 Hz Butterworth bandpass (SOS, forward and backward, odd extension by 27 samples). Keep [0.5, 3.5) s of stored imagery, dropping 0.5 s at each edge. This is offline epoch inference. The filter uses the rest of the same epoch only.
+2. Estimate OAS covariance over 750 centered observations per sensor for Ma2022 and the synthetic control or 300 for Stieger. Fit the affine-invariant Riemannian tangent reference on source covariances, vectorize symmetric matrices with weighted off-diagonals and standardize from source moments. The full Ma2022 representation has 435 coordinates. With p retained Stieger channels the full dimension is p(p+1)/2. Fit source PCA by full SVD without whitening. Compare full, PCA 8 (primary), 4 and 16 (sensitivity). Skip k above centered numerical rank (largest singular value × max matrix dimension × machine epsilon). Report retained variance fraction and participation ratio (sum of eigenvalues squared as a whole divided by the sum of squared eigenvalues).
 3. Fit one unweighted L2 logistic regression (C=1, intercept, lbfgs) per source representation. Compare identity (zero target data), translation (unlabeled prefix), rotation after translation (labeled prefix) using this same decoder. Target LR instead learns a fresh decoder from the labeled prefix in frozen source coordinates. It requires both classes.
 4. Use nested prefixes of 8, 16 (primary), 32 total trials in file order. Evaluate each method on all remaining trials (own) and separately after 32 (common32). The gap for shorter prefixes in common32 is unused. test_start is zero-based. Both test classes are required for balanced accuracy (BA), the mean of the two recalls. Missing estimates stay blank with reasons. The identity prediction never uses calibration even though coverage is logged.
 5. For rows x, translation gives x − mean(prefix) + mean(source). Rotation gives R(x − mean(prefix)) + mean(source). Let u and v be unit right-minus-left directions of prefix and source. Put c = u·v, s = ‖v − cu‖ and w = (v − cu)/s. For row coordinates (a,b) on (u,w), R returns (ca − sb, sa + cb), preserving the orthogonal complement. Thus u maps to v without reflection or scaling. This minimum-plane choice regularizes the underdetermined two-centroid problem. Require two trials per class on both sides. Norm ≤ 1e−10 is unavailable. For s ≤ 1e−10 use identity if coincident and reject opposite directions.
-6. The calibration angle is in degrees. Test contrast cosines against the source before and after alignment are descriptive. Translation cancels in a contrast. Separately compute right minus left mean natural log band power in C3/C4 from the stored window before our decoder filter (Hann periodogram with constant detrending, integrated µV², mu [8,13), beta [13,30) Hz). Positive means higher right-trial power. These log ratios have no baseline and are not ERD. Repeated descriptors across methods refer to the same trials. Test labels enter scoring and description only. Any association with BA on the same suffix is exploratory.
+6. The calibration angle is in degrees. Test contrast cosines against the source before and after alignment are descriptive. Translation cancels in a contrast. Separately compute right minus left mean natural log band power in C3/C4 from the stored window before our decoder filter for Ma2022 or the prepared window for Stieger (Hann periodogram with constant detrending, integrated µV², mu [8,13), beta [13,30) Hz). Positive means higher right-trial power. These log ratios have no baseline and are not ERD. Repeated descriptors across methods refer to the same trials. Test labels enter scoring and description only. Any association with BA on the same suffix is exploratory.
 
 ## Read the report
 

@@ -1,6 +1,6 @@
 [project]
 name = "mi-alignment"
-version = "0.1.3"
+version = "0.2.0"
 requires-python = ">=3.11,<3.14"
 dependencies = [
     "numpy>=2,<3",
@@ -10,6 +10,7 @@ dependencies = [
     "matplotlib>=3.9",
     "threadpoolctl>=3",
     "edfio>=0.4.18",
+    "mne>=1.12,<1.14",
 ]
 
 [build-system]

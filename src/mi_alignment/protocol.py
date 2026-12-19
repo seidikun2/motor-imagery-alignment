@@ -40,14 +40,14 @@ def split(y, power, budget, suffix):
     return info
 
 
-def participant(person, load):
+def participant(person, load, *, prepared_hz=None):
     base = {"participant": f"P{person:03}"}
     source_error = ""
     representations = {}
     try:
         x, labels, names = load(person, 1)
         base.update(describe(labels, "source"))
-        cov, _ = features(x, names)
+        cov, _ = features(x, names, prepared_hz=prepared_hz)
         transform, z, pca, rank, pr = coordinates(cov)
         base.update(rank=rank, participation_ratio=pr, full_dim=z.shape[1])
         for k in DIMS:
@@ -71,7 +71,7 @@ def participant(person, load):
                 meta.update(describe(y, "target"))
                 if names != target_names:
                     raise Unavailable("channel_mismatch")
-                c, power = features(x, names)
+                c, power = features(x, names, prepared_hz=prepared_hz)
                 target = transform(c)
                 projected = pca.transform(target)
                 splits = {

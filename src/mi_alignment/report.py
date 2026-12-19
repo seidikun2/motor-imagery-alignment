@@ -17,17 +17,23 @@ from pathlib import Path
 import numpy as np
 from matplotlib.figure import Figure
 
+from . import stieger
 from .data import KEEP, SEED
 from .protocol import BUDGETS, DIMS, METHODS, PRIMARY, paired, people, summarize
 
 
 def overview(rows, stats, title):
-    fig = Figure(figsize=(12, 4.6), layout="constrained")
-    a, b, c = fig.subplots(1, 3)
-    fig.suptitle(
-        title + " | Within-person transfer · development days 2–4", fontsize=15
-    )
     values = people(paired(rows, "8", 16, "own")[PRIMARY])
+    if len(values) > 20:
+        fig = Figure(figsize=(10, max(8, len(values) * 0.18)), layout="constrained")
+        grid = fig.add_gridspec(2, 2)
+        a = fig.add_subplot(grid[:, 0])
+        b = fig.add_subplot(grid[0, 1])
+        c = fig.add_subplot(grid[1, 1])
+    else:
+        fig = Figure(figsize=(12, 4.6), layout="constrained")
+        a, b, c = fig.subplots(1, 3)
+    fig.suptitle(title + " | Within-person transfer · sessions 2–4", fontsize=15)
     if not values:
         a.text(0.5, 0.5, "No eligible pairs", ha="center", transform=a.transAxes)
     a.axvline(0, color="0.6")
@@ -64,7 +70,7 @@ def overview(rows, stats, title):
     c.axhline(0, color="0.7")
     c.axvline(0, color="0.7")
     c.set(
-        title="Exploratory · PCA 8 / 16 by day",
+        title="Exploratory · PCA 8 / 16 by session",
         xlabel="Change in test cosine",
         ylabel="Rotation gain over translation (pp)",
     )
@@ -167,7 +173,7 @@ def narrative(title, stats, losses, order):
         f"# {title} | v{version('mi-alignment')}",
         "",
         "Does minimal rotation improve held-out decoding beyond marginal translation?",
-        "Day 1 fixed per person, days 2–4 evaluated separately. Day 5 untouched.",
+        "Session 1 fixed per person, sessions 2–4 evaluated separately. All later sessions untouched.",
         "OAS, Riemannian tangent, standardized source PCA or full features, L2 LR.",
         "PCA 8, prefix 16, remaining trials. BA in %, paired changes in pp.",
         "Participant means across eligible days, then equal weights. Exploratory 95% bootstrap intervals.",
@@ -193,7 +199,21 @@ def narrative(title, stats, losses, order):
                 **p
             )
         )
-    if title == "SIMULATION":
+    if p["participants"] == 1:
+        lines.append(
+            "One eligible participant. Bootstrap limits are degenerate and cannot quantify population uncertainty."
+        )
+    if title == stieger.TITLE:
+        lines.extend(
+            [
+                "Stieger et al. (2021), horizontal LR only. Local MATLAB files, release unverified.",
+                "Target onset assumed at zero. Crop [0.5, 2) s, spatial interpolation of marked EEG, 5–35 Hz, 200 Hz.",
+                "This is cue-period target decoding. Visual responses may contribute. Cursor success and trajectory are not classification labels.",
+                "Inspect session_audit in manifest.json for timing checks, exclusions and reconstructed sensors. Interpret interpolated C3/C4 as estimates.",
+                "The supplied artifact and channel flags may reflect later data. Do not infer online performance.",
+            ]
+        )
+    elif title == "SIMULATION":
         lines.append("Synthetic control only. No human recordings analyzed.")
     else:
         lines.append(
@@ -205,16 +225,20 @@ def narrative(title, stats, losses, order):
             f"Missing method/split rows (repeated across settings) = {dict(losses)}.",
             f"Order = {order}. Offline epoch evaluation only. No causal or cortical inference.",
             "Consistent artifacts can decode. Geometry and C3/C4 log-power differences use test labels only for description.",
-            "Check coverage and negative effects before deciding whether to confirm the fixed contrast on day 5.",
+            "Check coverage and negative effects before deciding whether to confirm the fixed contrast in held-out sessions.",
             "No parameter selection or confirmatory analysis.",
         ]
     )
     return "\n".join(lines)
 
 
-def save(path, rows, simulated, n, start, overwrite, release):
+def save(path, rows, simulated, n, start, overwrite, release, *, stieger_audit=None):
     stats = list(summarize(rows, n))
     title = "SIMULATION" if simulated else "Ma2022 SHU"
+    if stieger_audit is not None:
+        if simulated:
+            raise ValueError("Simulation and Stieger require separate reports")
+        title = stieger.TITLE
     order = (
         "generated"
         if simulated
@@ -279,6 +303,25 @@ def save(path, rows, simulated, n, start, overwrite, release):
         elapsed_seconds=round(time.monotonic() - start, 3),
         zip_bytes=0,
     )
+    if stieger_audit is not None:
+        manifest["versions"]["mne"] = version("mne")
+        manifest.update(
+            provenance="Local MAT, Stieger et al. 10.1038/s41597-021-00883-1, Figshare 10.6084/m9.figshare.13123148, CC BY 4.0 per MOABB",
+            figshare_verified=False,
+            task="tasknumber=1, targetnumber 2 left / 1 right, positive right",
+            time_origin="target assumed at MATLAB time zero",
+            native_hz=stieger.NATIVE_HZ,
+            zero_sample=stieger.ZERO,
+            native_samples=[stieger.CROP.start, stieger.CROP.stop],
+            fs=stieger.OUTPUT_HZ,
+            samples=[0, 300],
+            window_s=[0.5, 2.0],
+            filter="Crop, interpolate, 5-35 Hz Butterworth order 4 SOS forward-backward odd pad 27, polyphase 1:5",
+            reference="as stored, no additional reference or baseline",
+            channels="All EEG matched to colin27_1005, see session_audit",
+            session_audit=stieger_audit,
+            reserved=list(range(5, 12)),
+        )
     path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=path.parent) as tmp:
         temp = Path(tmp) / "report.zip"

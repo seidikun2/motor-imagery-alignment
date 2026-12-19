@@ -15,9 +15,17 @@ FILTER = butter(4, [8, 30], fs=FS, btype="bandpass", output="sos")
 WINDOW = slice(125, 875)
 
 
-def features(x, names):
+def features(x, names, *, prepared_hz=None):
     """(epochs, sensors, samples) in microvolts -> SPD matrices and log power."""
-    filtered = sosfiltfilt(FILTER, x, axis=-1, padtype="odd", padlen=27)[..., WINDOW]
+    if prepared_hz is None:
+        filtered = sosfiltfilt(FILTER, x, axis=-1, padtype="odd", padlen=27)[
+            ..., WINDOW
+        ]
+        spectral, hz = x[..., WINDOW], FS
+    else:
+        # The Stieger profile has already cropped, filtered and resampled each epoch.
+        filtered = spectral = x
+        hz = prepared_hz
     cov = np.stack([oas(epoch.T)[0] for epoch in filtered])
     if np.any(np.trace(cov, axis1=1, axis2=2) <= 0):
         raise Unavailable("zero_epoch")
@@ -25,7 +33,7 @@ def features(x, names):
     for channel in ("C3", "C4"):
         if channel not in names:
             continue
-        f, psd = periodogram(x[:, names.index(channel), WINDOW], FS, window="hann")
+        f, psd = periodogram(spectral[:, names.index(channel)], hz, window="hann")
         for band, lo, hi in (("mu", 8, 13), ("beta", 13, 30)):
             p = psd[:, (f >= lo) & (f < hi)].sum(axis=1) * (f[1] - f[0])
             power[f"{channel}_{band}"] = np.log(
