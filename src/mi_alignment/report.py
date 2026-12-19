@@ -197,7 +197,7 @@ def narrative(title, stats, losses, order):
         lines.append("Synthetic control only. No human recordings analyzed.")
     else:
         lines.append(
-            "Local nm000288 EDF/BIDS. Verify release metadata, units and trial ordering locally. No pre-cue baseline."
+            "Local Ma2022 EDF. Verify release metadata, units and trial ordering locally. No pre-cue baseline."
         )
     lines.extend(
         [
@@ -241,7 +241,7 @@ def save(path, rows, simulated, n, start, overwrite, release):
         **provenance(),
         provenance="synthetic rhythm"
         if simulated
-        else "local nm000288 EDF/BIDS, Ma et al. 10.1038/s41597-022-01647-1, CC BY 4.0 per MOABB",
+        else f"local {release} EDF, Ma et al. 10.1038/s41597-022-01647-1, CC BY 4.0 per MOABB",
         python=platform.python_version(),
         versions={
             p: version(p)

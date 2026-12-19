@@ -64,3 +64,18 @@ class CombinedRun(unittest.TestCase):
             with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
                 main(args)
         run.assert_not_called()
+
+    @patch("mi_alignment.__main__.run")
+    def test_encrypted_archive_stops_before_simulation(self, run):
+        import zipfile
+
+        (self.root / "edf_files.zip").touch()
+        member = zipfile.ZipInfo("edf_files/sub-001_ses-01_task-motorimagery_eeg.edf")
+        member.flag_bits = 1
+        errors = io.StringIO()
+        with patch("mi_alignment.data.zipfile.ZipFile") as archive:
+            archive.return_value.__enter__.return_value.infolist.return_value = [member]
+            with redirect_stderr(errors), self.assertRaises(SystemExit):
+                main(self.args)
+        self.assertIn("Encrypted edf_files.zip", errors.getvalue())
+        run.assert_not_called()

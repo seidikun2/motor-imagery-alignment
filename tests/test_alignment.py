@@ -203,6 +203,25 @@ class Reader(unittest.TestCase):
             self.assertEqual(n, KEEP)
             assert_allclose(y, [2, 1, 1, 2])
             assert_allclose(x[:, 0, 0], [0, 1000, 2000, 3000], atol=0.04)
+            import zipfile
+
+            from mi_alignment.data import SHARED_CHANNELS, check_figshare
+
+            flat = Path(root) / "figshare"
+            flat.mkdir()
+            (flat / SHARED_CHANNELS).write_text(Path(stem + "channels.tsv").read_text())
+            (flat / events.name).write_text(events.read_text())
+            edf = Path(stem + "eeg.edf")
+            with zipfile.ZipFile(flat / "edf_files.zip", "w") as archive:
+                archive.write(edf, "edf_files/" + edf.name)
+            check_figshare(flat)
+            for extracted in (False, True):
+                if extracted:
+                    (flat / edf.name).write_bytes(edf.read_bytes())
+                signals, labels, names = read_day(flat, 1, 1)
+                assert_allclose(signals, x)
+                assert_allclose(labels, y)
+                self.assertEqual(names, n)
             events.write_text(events.read_text().replace("12\t", "14\t"))
             with self.assertRaises(Unavailable):
                 read_day(root, 1, 1)

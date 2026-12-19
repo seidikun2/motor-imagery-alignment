@@ -1,6 +1,7 @@
 """Read retained windows in file order. No resampling or event synthesis."""
 
 import csv
+import zipfile
 from pathlib import Path
 
 import edfio
@@ -72,6 +73,52 @@ def event(row):
     return code
 
 
+SHARED_CHANNELS = "task-motorimagery_channels.tsv"
+
+
+def check_figshare(root):
+    """Check the archive directory without reading any signal payloads."""
+    archive = root / "edf_files.zip"
+    if not archive.is_file() or any(root.rglob("*_ses-0[1-4]_*.edf")):
+        return
+    try:
+        with zipfile.ZipFile(archive) as z:
+            files = [f for f in z.infolist() if f.filename.lower().endswith(".edf")]
+            if not files:
+                raise Unavailable(
+                    "No EDF files found in edf_files.zip. Check the archive layout."
+                )
+            if any(f.flag_bits & 1 for f in files):
+                raise Unavailable(
+                    "Encrypted edf_files.zip. Follow README.txt to obtain access, then extract the EDF files under the data root."
+                )
+    except zipfile.BadZipFile as exc:
+        raise Unavailable("Invalid edf_files.zip. Check the download.") from exc
+
+
+def figshare_edf(root, filename):
+    """Prefer a local extracted session. Read only the requested ZIP member."""
+    paths = list(root.rglob(filename))
+    if len(paths) > 1:
+        raise Unavailable("duplicate_edf")
+    if paths:
+        return paths[0]
+    archive = root / "edf_files.zip"
+    if archive.is_file():
+        with zipfile.ZipFile(archive) as z:
+            members = [f for f in z.infolist() if Path(f.filename).name == filename]
+            if len(members) > 1:
+                raise Unavailable("duplicate_edf")
+            if members:
+                member = members[0]
+                if member.flag_bits & 1:
+                    raise Unavailable("encrypted_edf")
+                if member.file_size > 32 * 1024 * 1024:
+                    raise Unavailable("unexpected_edf_size")
+                return z.read(member)
+    raise Unavailable("missing_edf")
+
+
 def read_day(root, person, day):
     if day not in (1, 2, 3, 4):
         raise ValueError("Outside development sessions")
@@ -79,11 +126,18 @@ def read_day(root, person, day):
     folder = Path(root) / subject / session / "eeg"
     stem = f"{subject}_{session}_task-motorimagery_"
     path = folder / (stem + "eeg.edf")
-    if not path.is_file():
-        raise Unavailable("missing_edf")
     try:
-        events = table(folder / (stem + "events.tsv"))
-        channels = table(folder / (stem + "channels.tsv"))
+        if (Path(root) / SHARED_CHANNELS).is_file() and (
+            Path(root) / (stem + "events.tsv")
+        ).is_file():
+            path = figshare_edf(Path(root), stem + "eeg.edf")
+            events = table(Path(root) / (stem + "events.tsv"))
+            channels = table(Path(root) / SHARED_CHANNELS)
+        else:
+            if not path.is_file():
+                raise Unavailable("missing_edf")
+            events = table(folder / (stem + "events.tsv"))
+            channels = table(folder / (stem + "channels.tsv"))
         if not events:
             raise Unavailable("no_events")
         for i, row in enumerate(events):
@@ -120,7 +174,15 @@ def read_day(root, person, day):
         return np.stack(data, axis=1), y, KEEP
     except Unavailable:
         raise
-    except (OSError, ValueError, KeyError, IndexError, TypeError, csv.Error) as exc:
+    except (
+        zipfile.BadZipFile,
+        OSError,
+        ValueError,
+        KeyError,
+        IndexError,
+        TypeError,
+        csv.Error,
+    ) as exc:
         raise Unavailable("invalid_edf_or_sidecar") from exc
 
 

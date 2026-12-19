@@ -2,7 +2,7 @@
 
 Does compact EEG retain left versus right hand information across days, and does supervised rotation improve decoding beyond marginal translation? This is a within-person development study with a calibrated user. It does not reproduce an earlier experiment.
 
-## Run v0.1.1
+## Run v0.1.2
 
 Install [uv](https://docs.astral.sh/uv/) and use Python 3.11–3.13 (tested on 3.12). From the repository root, install the locked environment and run the offline tests.
 
@@ -11,7 +11,13 @@ uv sync --locked
 uv run --locked python -m unittest discover -s tests -v
 ```
 
-Run both analyses in one command using your local Ma2022 EDF/BIDS root.
+For **Figshare 19228725**, extract the outer download into a separate data directory. Point the command at the directory containing `task-motorimagery_channels.tsv`, the individual session events TSVs and `edf_files.zip`. Leave the MATLAB, events and code archives closed. The reader expects matching stems such as `sub-001_ses-01_task-motorimagery_events.tsv` and `sub-001_ses-01_task-motorimagery_eeg.edf`. It reads unencrypted EDF members one at a time or uses extracted EDF files anywhere below that directory. If encrypted, follow the authors' README.txt for access and extract the authorized EDFs locally. Never include a password in the command. This layout has been tested with synthetic fixtures only. Verify the internal filenames, calibration and event columns locally.
+
+```sh
+uv run --locked python -m mi_alignment --simulate --data "/path/to/figshare"
+```
+
+For **NEMAR**, run both analyses in one command using your local Ma2022 EDF/BIDS root.
 
 ```sh
 uv run --locked python -m mi_alignment --simulate --data "/path/to/nm000288"
@@ -39,7 +45,7 @@ The default output is `results/alignment/report.zip`. Use a new destination or e
 
 - [Ma et al., Scientific Data (2022)](https://doi.org/10.1038/s41597-022-01647-1), [Figshare v1](https://doi.org/10.6084/m9.figshare.19228725.v1), [MOABB documentation](https://moabb.neurotechx.com/docs/generated/moabb.datasets.Ma2022.html).
 - Implementation evidence comes from the [MOABB EDF loader](https://github.com/NeuroTechX/moabb/blob/5e2a92197a18c6d97cee7c9e3595173b2bdb5c44/moabb/datasets/ma2022.py) and [fixture](https://github.com/NeuroTechX/moabb/blob/develop/moabb/tests/test_ma2022.py). MOABB reports CC BY 4.0, 25 people, five separate days, randomized design, 100 planned trials/day, 74–100 retained and 11,988 total. These are published metadata, not measurements from this run. MOABB reports manual confirmation of >100 µV rejection, baseline correction and 0.5–40 Hz FIR preprocessing before release. Acquisition used M1 reference and AFz ground. We preserve the stored reference.
-- Direct access to the paper and Figshare metadata was blocked during implementation. Only synthetic EDF fixtures have been read. Verify the local deposit revision, license, reference, calibration, exclusion records and event provenance before interpretation. DatasetVersion is recorded if numeric and available. BIDSVersion describes a format, not a dataset revision. MATLAB archives and original unconverted EDF files are unsupported. No MOABB installation or automatic fetch is required.
+- Direct access to the paper and Figshare metadata was blocked during implementation. Only synthetic EDF fixtures have been read. Verify the local deposit revision, license, reference, calibration, exclusion records and event provenance before interpretation. DatasetVersion is recorded if numeric and available. BIDSVersion describes a format, not a dataset revision. MATLAB archives are unsupported. No MOABB installation or automatic fetch is required.
 - Expect `sub-001/ses-01/eeg/sub-001_ses-01_task-motorimagery_{eeg.edf,channels.tsv,events.tsv}` with zero-padded IDs. Sessions 01–04 only. EDF physical samples in V or µV are converted to µV. The 32 labels are listed in data.py. We use 29 channels in a fixed order, dropping F3, T6 and A2 globally because MOABB reports missing calibrations affecting these channels in some sessions. Other bad flags on retained channels, mismatched labels, unknown units, nonfinite data and unexpected window layouts make the session unavailable. No interpolation or additional trial rejection.
 - Each retained imagery window contains 1,000 samples at 250 Hz. The EDF concatenates discontinuous 4 s windows. The loader reads labels from events.tsv (1 left, 2 right), checks onset, duration, optional sample indices and code consistency, and never reconstructs events or sorts by label. The MOABB EDF loader also reads sidecar events and marks epoch boundaries. The full trial lengths reported by the protocol and sidecar differ. Neither preparation nor a pre-cue baseline can be recovered here.
 - File order is **unverified as acquisition order**. Counts of label switches and flags for a single contiguous block per class expose obvious class concatenation. Interleaving alone cannot prove chronology. Treat all splits as offline file-order simulations. Evidence linking retained trial indices to original acquisition is required for a sequential claim.
