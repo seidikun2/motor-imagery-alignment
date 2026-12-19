@@ -2,7 +2,7 @@
 
 Does compact EEG retain left versus right hand information across days, and does supervised rotation improve decoding beyond marginal translation? This is a within-person development study with a calibrated user. It does not reproduce an earlier experiment.
 
-## Run v0.1.0
+## Run v0.1.1
 
 Install [uv](https://docs.astral.sh/uv/) and use Python 3.11–3.13 (tested on 3.12). From the repository root, install the locked environment and run the offline tests.
 
@@ -10,6 +10,16 @@ Install [uv](https://docs.astral.sh/uv/) and use Python 3.11–3.13 (tested on 3
 uv sync --locked
 uv run --locked python -m unittest discover -s tests -v
 ```
+
+Run both analyses in one command using your local Ma2022 EDF/BIDS root.
+
+```sh
+uv run --locked python -m mi_alignment --simulate --data "/path/to/nm000288"
+```
+
+The six-person simulation writes `results/alignment/report-simulation.zip` first. The real study writes `results/alignment/report.zip` separately. Both destinations are checked before either run. A custom `--output study.zip` gives `study-simulation.zip` and `study.zip`. If the real analysis fails, the simulation archive remains available.
+
+By default, all 25 study IDs are attempted. For a technical pilot, append `--limit 3 --output results/pilot/report.zip` to process only IDs 001–003 in the real study. Missing participants count toward the limit and remain in the coverage denominator. The simulation size stays fixed. Use the full cohort for scientific comparisons. Neither mode reads day 5.
 
 Run the six-person synthetic demonstration separately.
 

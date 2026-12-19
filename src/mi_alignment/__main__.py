@@ -1,4 +1,4 @@
-"""Run one dataset per report."""
+"""Run simulation, local Ma2022 analysis, or both in separate archives."""
 
 import argparse
 import json
@@ -14,30 +14,14 @@ from .protocol import participant
 from .report import save
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    mode = parser.add_mutually_exclusive_group(required=True)
-    mode.add_argument("--simulate", action="store_true")
-    mode.add_argument("--data", type=Path, help="Local Ma2022 nm000288 BIDS root")
-    parser.add_argument(
-        "--output", type=Path, default=Path("results/alignment/report.zip")
-    )
-    parser.add_argument("--overwrite", action="store_true")
-    args = parser.parse_args()
-    if args.output.suffix.lower() != ".zip":
-        parser.error("Choose a .zip output")
-    if args.output.exists() and not args.overwrite:
-        parser.error("Output exists. Choose another --output or use --overwrite.")
+def run(output, data, n, overwrite):
     start = time.monotonic()
-    if args.simulate:
-        load, n, release = simulate, 6, "synthetic-v1"
+    simulated = data is None
+    if simulated:
+        load, release = simulate, "synthetic-v1"
     else:
-        if not args.data.is_dir():
-            parser.error("Missing BIDS root")
-        if args.output.resolve().is_relative_to(args.data.resolve()):
-            parser.error("Keep output outside the dataset")
-        load, n, release = partial(read_day, args.data), 25, "nm000288 revision unknown"
-        desc = args.data / "dataset_description.json"
+        load, release = partial(read_day, data), "nm000288 revision unknown"
+        desc = data / "dataset_description.json"
         if desc.is_file():
             rev = str(
                 json.loads(desc.read_text(encoding="utf-8")).get("DatasetVersion", "")
@@ -46,18 +30,64 @@ def main():
                 release = "nm000288 " + rev
     with threadpool_limits(limits=1):
         rows = [r for p in range(1, n + 1) for r in participant(p, load)]
-        result = save(
-            args.output, rows, args.simulate, n, start, args.overwrite, release
-        )
+        result = save(output, rows, simulated, n, start, overwrite, release)
     print(
-        "SIMULATION" if args.simulate else "Ma2022",
-        args.output,
-        args.output.stat().st_size,
-        "bytes",
+        "SIMULATION" if simulated else "Ma2022",
+        output,
+        f"{output.stat().st_size} bytes, {time.monotonic() - start:.1f} s",
     )
-    print(result)
     if not result["days"]:
         raise SystemExit("No primary pairs. Inspect report coverage.")
+    print(
+        f"Rotation gain {float(result['estimate']):+.2f} pp, "
+        f"{result['participants']}/{n} participants, {result['days']}/{3 * n} days",
+        flush=True,
+    )
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--simulate", action="store_true", help="Run synthetic controls first"
+    )
+    parser.add_argument("--data", type=Path, help="Local Ma2022 nm000288 BIDS root")
+    parser.add_argument(
+        "--limit", type=int, help="Process Ma2022 IDs 001 through N (default 25)"
+    )
+    parser.add_argument(
+        "--output",
+        type=Path,
+        default=Path("results/alignment/report.zip"),
+        help="Output ZIP. With both modes, simulation adds -simulation to the name.",
+    )
+    parser.add_argument("--overwrite", action="store_true")
+    args = parser.parse_args(argv)
+    if not args.simulate and args.data is None:
+        parser.error("Choose --simulate, --data, or both.")
+    if args.limit is not None and (args.data is None or not 1 <= args.limit <= 25):
+        parser.error("--limit requires --data and a count from 1 to 25.")
+    if args.data is not None and not args.data.is_dir():
+        parser.error("Missing BIDS root")
+    if args.output.suffix.lower() != ".zip":
+        parser.error("Choose a .zip output")
+
+    jobs = []
+    if args.simulate:
+        path = args.output
+        if args.data is not None:
+            path = path.with_stem(path.stem + "-simulation")
+        jobs.append((path, None, 6))
+    if args.data is not None:
+        jobs.append((args.output, args.data, args.limit or 25))
+
+    # Check every destination before publishing either report.
+    for path, _, _ in jobs:
+        if args.data is not None and path.resolve().is_relative_to(args.data.resolve()):
+            parser.error("Keep output outside the dataset")
+        if path.is_dir() or (path.exists() and not args.overwrite):
+            parser.error(f"{path} exists. Choose another --output or use --overwrite.")
+    for path, data, n in jobs:
+        run(path, data, n, args.overwrite)
 
 
 if __name__ == "__main__":

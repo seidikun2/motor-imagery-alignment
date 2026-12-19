@@ -164,7 +164,7 @@ def verify(path):
 
 def narrative(title, stats, losses, order):
     lines = [
-        f"# {title} | v0.1.0",
+        f"# {title} | v{version('mi-alignment')}",
         "",
         "Does minimal rotation improve held-out decoding beyond marginal translation?",
         "Day 1 fixed per person, days 2–4 evaluated separately. Day 5 untouched.",
