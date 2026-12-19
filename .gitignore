@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+*.pyc
+data/
+results/
+*.mat
+*.edf
+*.zip
+.pytest_cache/
+
+.ruff_cache/
