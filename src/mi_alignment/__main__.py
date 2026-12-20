@@ -132,7 +132,13 @@ def main(argv=None):
         type=Path,
         help="Output ZIP. With both modes, simulation adds -simulation to the name.",
     )
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--profiles",
+        action="store_true",
+        help="Profile within-session horizontal EEG and cursor outcomes across S1–4 (Stieger or synthetic).",
+    )
+    mode.add_argument(
         "--investigate",
         action="store_true",
         help="Compare linear and RBF decoders on S1 to S3, LR, UD and 2D (Stieger or synthetic).",
@@ -143,6 +149,8 @@ def main(argv=None):
     root = args.stieger if use_stieger else args.data
     if not args.simulate and root is None:
         parser.error("Choose --simulate, --data, or --stieger.")
+    if args.profiles and args.data is not None:
+        parser.error("--profiles supports Stieger or synthetic data only.")
     if args.investigate and args.data is not None:
         parser.error("--investigate supports Stieger or synthetic data only.")
     maximum = 62 if use_stieger else 25
@@ -152,7 +160,16 @@ def main(argv=None):
     if root is not None and not root.is_dir():
         parser.error("Dataset directory not found. Check the path and drive mount.")
     if use_stieger:
-        if not any(stieger.session_path(root, p, 1).is_file() for p in range(1, n + 1)):
+        days = (1, 2, 3, 4) if args.profiles else (1,)
+        if not any(
+            stieger.session_path(root, p, d).is_file()
+            for p in range(1, n + 1)
+            for d in days
+        ):
+            if args.profiles:
+                parser.error(
+                    "No Stieger development MAT found in sessions 1–4 for the selected IDs."
+                )
             parser.error(
                 f"No session 1 MAT found for IDs 1 through {n}. Point --stieger at the directory containing S1_Session_1.mat etc."
             )
@@ -163,6 +180,8 @@ def main(argv=None):
             parser.error(str(exc))
     if args.output is None:
         filename = "investigation.zip" if args.investigate else "report.zip"
+        if args.profiles:
+            filename = "profiles.zip"
         args.output = (
             Path("results") / ("stieger" if use_stieger else "alignment") / filename
         )
@@ -185,7 +204,11 @@ def main(argv=None):
         if path.is_dir() or (path.exists() and not args.overwrite):
             parser.error(f"{path} exists. Choose another --output or use --overwrite.")
     for path, data, n in jobs:
-        if args.investigate:
+        if args.profiles:
+            from .profiles import profile
+
+            profile(path, data, n, args.overwrite)
+        elif args.investigate:
             from .study_report import investigate
 
             investigate(path, data, n, args.overwrite)

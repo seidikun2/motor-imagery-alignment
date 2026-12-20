@@ -2,7 +2,7 @@
 
 Does compact EEG retain left versus right hand information across days, and does supervised rotation improve decoding beyond marginal translation? This is a within-person development study with a calibrated user. It does not reproduce an earlier experiment.
 
-## Run v0.3.0
+## Run v0.4.0
 
 Install [uv](https://docs.astral.sh/uv/) and use Python 3.11–3.13 (tested on 3.12). From the repository root, install the locked environment and run the offline tests.
 
@@ -10,6 +10,18 @@ Install [uv](https://docs.astral.sh/uv/) and use Python 3.11–3.13 (tested on 3
 uv sync --locked
 uv run --locked python -m unittest discover -s tests -v
 ```
+
+### Stieger 2021 · individual trajectories
+
+Do changes in recorded cursor performance accompany changes in within-session decoding, class separation or mu and beta lateralization? Run the synthetic software control and the local analysis together.
+
+```sh
+uv run --locked python -m mi_alignment --simulate --profiles --stieger "/path/to/dados_stieger"
+```
+
+Read `results/stieger/profiles.zip` for the real observations. The separate `profiles-simulation.zip` has no cursor outcomes. This mode reads available horizontal sessions 1–4, keeps gaps and leaves session 5 onward reserved. The main change is S3 minus S1. Missing even sessions only affect analyses using them. Check cursor coding, missingness and the number of people in each comparison before interpreting the results.
+
+See the [longitudinal design and interpretation guide](docs/profiles.md). Profiles describe continuous changes without assigning people to groups. This mode is independent of `--investigate` and the original transfer report.
 
 ### Stieger 2021 · decoder and representation study
 
@@ -25,7 +37,7 @@ Open `results/stieger/investigation.zip` for the local data and `results/stieger
 
 For a short technical check, add `--limit 1 --output results/stieger/check.zip`. For a standalone control, use `uv run --locked python -m mi_alignment --simulate --investigate`. An existing report is protected unless you explicitly add `--overwrite`. Keep reports outside the data root.
 
-### Stieger 2021 · original horizontal study without `--investigate`
+### Stieger 2021 · original horizontal transfer study
 
 Point `--stieger` at the external directory containing `S1_Session_1.mat`, `S1_Session_2.mat` and so on. The reader needs the original SciPy-readable MATLAB files with a BCI structure. It does not support MATLAB v7.3/HDF5. It reads one session at a time without moving files, downloading recordings or loading a foundation model.
 
@@ -79,7 +91,7 @@ The default output is `results/alignment/report.zip`. Use a new destination or e
 
 Sources include [Stieger et al., Scientific Data (2021)](https://doi.org/10.1038/s41597-021-00883-1), [Figshare 13123148](https://doi.org/10.6084/m9.figshare.13123148), the [authors’ analysis](https://github.com/bfinl/BCI_Data_Paper/tree/933f8562ce37351b7b929ae2f9e9651dc3555631) and the [MOABB description](https://github.com/NeuroTechX/moabb/blob/1e23b5f60eb44f769da14a2b0a1822623ab962b8/moabb/datasets/stieger2021.py). MOABB reports CC BY 4.0. Local file versions and Figshare checksums are unverified. Only synthetic MATLAB fixtures have been validated here.
 
-The input settings follow the documented [Stieger interpolation profile](https://github.com/seidikun2/motor-imagery-foundation-models/blob/a94631f6bab5711e5dab6406cea032b20b81ea7f/configs/stieger_interpolate.yaml) and [time checks](https://github.com/seidikun2/motor-imagery-foundation-models/blob/a94631f6bab5711e5dab6406cea032b20b81ea7f/docs/datasets.md). This independent study evaluates **between-session transfer**. Its BA in percent and paired effects in percentage points should be interpreted separately from within-session validation.
+The input settings follow the documented [Stieger interpolation profile](https://github.com/seidikun2/motor-imagery-foundation-models/blob/a94631f6bab5711e5dab6406cea032b20b81ea7f/configs/stieger_interpolate.yaml) and [time checks](https://github.com/seidikun2/motor-imagery-foundation-models/blob/a94631f6bab5711e5dab6406cea032b20b81ea7f/docs/datasets.md). The original study evaluates **between-session transfer**. Its BA in percent and paired effects in percentage points should be interpreted separately from within-session validation.
 
 1. Preserve MATLAB cell order. Select `tasknumber=1` before decoding the target. Exclude vertical and 2D tasks even when the target is horizontal. The original codes are 2 left and 1 right. We map them to this project's internal 1 left and 2 right, preserving right as the positive class. Never filter by cursor success. Exclude nonzero artifact flags, invalid targets, invalid timing and nonfinite EEG in the selected window. Each rejection has one primary reason. A complete session is expected to contain six LR runs and 150 LR trials before exclusions. No runs are reconstructed from trial numbers.
 2. Assume target onset at time zero. Validate the original clock from −2 s at 1,000 Hz in seconds or milliseconds to 0.001 sample. Convert MATLAB's one-based `resultind` to a zero-based index. Require the complete window before the result. When duration is available, check that `(resultind − 1 − 2000) / 1000 − triallength` is within one sample of 2 s. The offset summary includes discrepancies. A consistent offset alone cannot prove stimulus timing.

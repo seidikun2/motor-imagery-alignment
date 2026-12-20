@@ -196,7 +196,54 @@ def filter_epochs(x, sos=FILTER):
     return resample_poly(filtered, 1, NATIVE_HZ // OUTPUT_HZ, axis=-1)
 
 
-def read_crops(root, person, day, *, audit, tasks=(1,)):
+def cursor_summary(trials):
+    """Summarize LR outcomes before EEG rejection. Never guess missing outcomes."""
+    by_run = {}
+    missing = invalid = 0
+    previous = None
+    reversal = False
+    for trial in np.atleast_1d(trials).ravel(order="F"):
+        if optional_scalar(trial, "tasknumber") != 1:
+            continue
+        run = optional_scalar(trial, "runnumber")
+        if not run.is_integer():
+            return {"cursor_reason": "invalid_run"}
+        if previous is not None and run < previous:
+            reversal = True
+        previous = run
+        values = by_run.setdefault(int(run), [])
+        try:
+            value = optional_scalar(trial, "result")
+        except (ValueError, TypeError):
+            invalid += 1
+            continue
+        if np.isnan(value):
+            missing += 1
+        elif value in (0, 1):
+            values.append(value)
+        else:
+            invalid += 1
+    info = {
+        "cursor_valid": sum(map(len, by_run.values())),
+        "cursor_missing": missing,
+        "cursor_invalid": invalid,
+    }
+    if invalid:
+        info["cursor_reason"] = "unknown_result_codes"
+    elif len(by_run) != 6 or reversal:
+        info["cursor_reason"] = "need_six_ordered_runs"
+    elif any(not v for v in by_run.values()):
+        info["cursor_reason"] = "run_without_valid_result"
+    else:
+        scores = [100 * np.mean(v) for v in by_run.values()]
+        info.update(
+            cursor_pct=float(np.mean(scores)),
+            late_cursor_pct=float(np.mean(scores[3:])),
+        )
+    return info
+
+
+def read_crops(root, person, day, *, audit, tasks=(1,), with_cursor=False):
     """Read one session into microvolts, with aggregate diagnostics only."""
     import mne
 
@@ -226,6 +273,8 @@ def read_crops(root, person, day, *, audit, tasks=(1,)):
         record["error"] = "invalid_mat_or_missing_BCI"
         raise Unavailable(record["error"]) from exc
     try:
+        if with_cursor:
+            record["cursor"] = cursor_summary(bci.TrialData)
         montage = mne.channels.make_standard_montage(MONTAGE)
         n_channels, names, picks, bads = channels(bci.chaninfo, montage)
         record.update(
