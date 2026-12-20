@@ -2,7 +2,7 @@
 
 Does compact EEG retain left versus right hand information across days, and does supervised rotation improve decoding beyond marginal translation? This is a within-person development study with a calibrated user. It does not reproduce an earlier experiment.
 
-## Run v0.2.0
+## Run v0.3.0
 
 Install [uv](https://docs.astral.sh/uv/) and use Python 3.11–3.13 (tested on 3.12). From the repository root, install the locked environment and run the offline tests.
 
@@ -11,7 +11,21 @@ uv sync --locked
 uv run --locked python -m unittest discover -s tests -v
 ```
 
-### Stieger 2021 · horizontal control
+### Stieger 2021 · decoder and representation study
+
+Does an RBF SVM improve horizontal S1 to S3 transfer over logistic regression and linear SVM on the same features? Does performance change with frequency, dimension, partial rotation or task context? See the [Stieger source audit and experimental design](docs/stieger.md) for the time checks, four targets and differences from the MOABB loader.
+
+Run the matched software control and local study together. Replace the path with the folder containing the original MAT files.
+
+```sh
+uv run --locked python -m mi_alignment --simulate --investigate --stieger "/path/to/dados_stieger"
+```
+
+Open `results/stieger/investigation.zip` for the local data and `results/stieger/investigation-simulation.zip` for the synthetic control. Read the README in each ZIP. Only sessions 1 and 3 are requested. The primary condition uses a 16-trial unlabeled translation and PCA8. The analysis separates horizontal, vertical and four-class 2D tasks. It also checks whether a horizontal model transfers to the same targets in 2D. No cursor outcome is used to select examples. All results are offline development estimates.
+
+For a short technical check, add `--limit 1 --output results/stieger/check.zip`. For a standalone control, use `uv run --locked python -m mi_alignment --simulate --investigate`. An existing report is protected unless you explicitly add `--overwrite`. Keep reports outside the data root.
+
+### Stieger 2021 · original horizontal study without `--investigate`
 
 Point `--stieger` at the external directory containing `S1_Session_1.mat`, `S1_Session_2.mat` and so on. The reader needs the original SciPy-readable MATLAB files with a BCI structure. It does not support MATLAB v7.3/HDF5. It reads one session at a time without moving files, downloading recordings or loading a foundation model.
 
@@ -61,7 +75,7 @@ uv run --locked python -m mi_alignment --data "/path/to/nm000288"
 
 The default output is `results/alignment/report.zip`. Use a new destination or explicitly pass `--overwrite` to replace an archive. Use a local filesystem supporting hard links for atomic publication without replacement. A run with zero primary pairs writes a diagnostic report and exits unsuccessfully. Keep results outside the input tree. No dataset download, cloud upload or duplicate EEG cache occurs. Only one person is processed at a time. uv and Matplotlib may keep external package and font caches. The temporary ZIP is removed automatically after publication.
 
-## Stieger protocol and audit
+## Original Stieger protocol and audit
 
 Sources include [Stieger et al., Scientific Data (2021)](https://doi.org/10.1038/s41597-021-00883-1), [Figshare 13123148](https://doi.org/10.6084/m9.figshare.13123148), the [authors’ analysis](https://github.com/bfinl/BCI_Data_Paper/tree/933f8562ce37351b7b929ae2f9e9651dc3555631) and the [MOABB description](https://github.com/NeuroTechX/moabb/blob/1e23b5f60eb44f769da14a2b0a1822623ab962b8/moabb/datasets/stieger2021.py). MOABB reports CC BY 4.0. Local file versions and Figshare checksums are unverified. Only synthetic MATLAB fixtures have been validated here.
 
@@ -81,7 +95,7 @@ The input settings follow the documented [Stieger interpolation profile](https:/
 - Each retained imagery window contains 1,000 samples at 250 Hz. The EDF concatenates discontinuous 4 s windows. The loader reads labels from events.tsv (1 left, 2 right), checks onset, duration, optional sample indices and code consistency, and never reconstructs events or sorts by label. The MOABB EDF loader also reads sidecar events and marks epoch boundaries. The full trial lengths reported by the protocol and sidecar differ. Neither preparation nor a pre-cue baseline can be recovered here.
 - File order is **unverified as acquisition order**. Counts of label switches and flags for a single contiguous block per class expose obvious class concatenation. Interleaving alone cannot prove chronology. Treat all splits as offline file-order simulations. Evidence linking retained trial indices to original acquisition is required for a sequential claim.
 
-## Shared transfer design and Ma2022 signal settings
+## Original transfer design and Ma2022 signal settings
 
 Session 1 is the only source. Sessions 2, 3 and 4 are evaluated separately. A missing source prevents transfer for that person. There is no day substitution, random cross-validation or access to day 5.
 
@@ -92,7 +106,7 @@ Session 1 is the only source. Sessions 2, 3 and 4 are evaluated separately. A mi
 5. For rows x, translation gives x − mean(prefix) + mean(source). Rotation gives R(x − mean(prefix)) + mean(source). Let u and v be unit right-minus-left directions of prefix and source. Put c = u·v, s = ‖v − cu‖ and w = (v − cu)/s. For row coordinates (a,b) on (u,w), R returns (ca − sb, sa + cb), preserving the orthogonal complement. Thus u maps to v without reflection or scaling. This minimum-plane choice regularizes the underdetermined two-centroid problem. Require two trials per class on both sides. Norm ≤ 1e−10 is unavailable. For s ≤ 1e−10 use identity if coincident and reject opposite directions.
 6. The calibration angle is in degrees. Test contrast cosines against the source before and after alignment are descriptive. Translation cancels in a contrast. Separately compute right minus left mean natural log band power in C3/C4 from the stored window before our decoder filter for Ma2022 or the prepared window for Stieger (Hann periodogram with constant detrending, integrated µV², mu [8,13), beta [13,30) Hz). Positive means higher right-trial power. These log ratios have no baseline and are not ERD. Repeated descriptors across methods refer to the same trials. Test labels enter scoring and description only. Any association with BA on the same suffix is exploratory.
 
-## Read the report
+## Read the original report
 
 The ZIP contains a short README, manifest, sessions.csv (one row per pseudonym, day, dimension, budget, suffix and method), contrasts.csv and overview.png. No predictions, models, personal paths or raw signals are exported. Participant codes are stable study indices and should be treated as pseudonymous. The program checks ZIP integrity and size, reads both CSVs and recomputes the primary paired estimate and denominators before publication.
 

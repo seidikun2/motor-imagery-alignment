@@ -120,7 +120,7 @@ def main(argv=None):
     inputs.add_argument(
         "--stieger",
         type=Path,
-        help="Directory containing S1_Session_1.mat etc. (LR only, sessions 1–4)",
+        help="Directory containing S1_Session_1.mat etc. (default LR only, sessions 1–4)",
     )
     parser.add_argument(
         "--limit",
@@ -132,12 +132,19 @@ def main(argv=None):
         type=Path,
         help="Output ZIP. With both modes, simulation adds -simulation to the name.",
     )
+    parser.add_argument(
+        "--investigate",
+        action="store_true",
+        help="Compare linear and RBF decoders on S1 to S3, LR, UD and 2D (Stieger or synthetic).",
+    )
     parser.add_argument("--overwrite", action="store_true")
     args = parser.parse_args(argv)
     use_stieger = args.stieger is not None
     root = args.stieger if use_stieger else args.data
     if not args.simulate and root is None:
         parser.error("Choose --simulate, --data, or --stieger.")
+    if args.investigate and args.data is not None:
+        parser.error("--investigate supports Stieger or synthetic data only.")
     maximum = 62 if use_stieger else 25
     if args.limit is not None and (root is None or not 1 <= args.limit <= maximum):
         parser.error(f"--limit requires a dataset and a count from 1 to {maximum}.")
@@ -155,8 +162,9 @@ def main(argv=None):
         except Unavailable as exc:
             parser.error(str(exc))
     if args.output is None:
+        filename = "investigation.zip" if args.investigate else "report.zip"
         args.output = (
-            Path("results") / ("stieger" if use_stieger else "alignment") / "report.zip"
+            Path("results") / ("stieger" if use_stieger else "alignment") / filename
         )
     if args.output.suffix.lower() != ".zip":
         parser.error("Choose a .zip output")
@@ -177,7 +185,11 @@ def main(argv=None):
         if path.is_dir() or (path.exists() and not args.overwrite):
             parser.error(f"{path} exists. Choose another --output or use --overwrite.")
     for path, data, n in jobs:
-        if use_stieger and data is not None:
+        if args.investigate:
+            from .study_report import investigate
+
+            investigate(path, data, n, args.overwrite)
+        elif use_stieger and data is not None:
             run(path, data, n, args.overwrite, use_stieger=True)
         else:
             run(path, data, n, args.overwrite)

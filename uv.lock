@@ -492,7 +492,7 @@ wheels = [
 
 [[package]]
 name = "mi-alignment"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "." }
 dependencies = [
     { name = "edfio" },

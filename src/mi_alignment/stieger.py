@@ -1,4 +1,4 @@
-"""Offline horizontal-task pilot using original Stieger 2021 MATLAB sessions."""
+"""Task-aware offline reader for original Stieger 2021 MATLAB sessions."""
 
 from collections import Counter
 from pathlib import Path
@@ -12,6 +12,10 @@ from scipy.signal import butter, resample_poly, sosfiltfilt
 from .data import Unavailable
 
 TITLE = "Stieger2021 LR"
+# Keep the original target codes until the legacy binary model boundary.
+TASKS = {1: "LR", 2: "UD", 3: "2D"}
+CLASSES = {"LR": (1, 2), "UD": (3, 4), "2D": (1, 2, 3, 4)}
+EVENTS = {1: "right", 2: "left", 3: "both", 4: "rest"}
 NATIVE_HZ = 1000
 OUTPUT_HZ = 200
 ZERO = 2 * NATIVE_HZ
@@ -79,7 +83,7 @@ def channels(info, montage):
     return len(labels), names, picks, flagged
 
 
-def collect(bci, picks, n_channels, audit):
+def collect(bci, picks, n_channels, audit, task=1):
     """Preserve MATLAB cell order. Count each excluded trial once."""
     if float(bci.SRATE) != NATIVE_HZ:
         raise Unavailable("unexpected_sampling_rate")
@@ -95,18 +99,20 @@ def collect(bci, picks, n_channels, audit):
 
     epochs, labels, offsets, runs = [], [], [], []
     exclusions, units, flagged = Counter(), Counter(), Counter()
-    lr = Counter()
+    name = TASKS[task]
+    before, after = Counter(), Counter()
+    short = unknown = 0
     for trial, signal, clock in zip(trials, signals, clocks, strict=True):
-        if trial.tasknumber != 1:
+        if optional_scalar(trial, "tasknumber") != task:
             exclusions["other_task"] += 1
             continue
-        if trial.targetnumber not in (1, 2):
-            exclusions["invalid_lr_target"] += 1
+        target = optional_scalar(trial, "targetnumber")
+        if target not in CLASSES[name]:
+            exclusions[f"invalid_{name.lower()}_target"] += 1
             continue
-        # Original 1 = right, 2 = left. The shared decoder uses 1 = left, 2 = right.
-        label = 3 - int(trial.targetnumber)
-        hand = "left" if label == 1 else "right"
-        lr[hand] += 1
+        label = int(target)
+        hand = EVENTS[label]
+        before[hand] += 1
         if trial.artifact != 0:
             exclusions["artifact"] += 1
             flagged[hand] += 1
@@ -123,21 +129,36 @@ def collect(bci, picks, n_channels, audit):
         if not np.isfinite(segment).all():
             exclusions["nonfinite_window"] += 1
             continue
+        duration = optional_scalar(trial, "triallength")
+        if not np.isfinite(duration):
+            unknown += 1
+        elif duration < (CROP.stop - ZERO) / NATIVE_HZ:
+            short += 1
+        after[hand] += 1
         epochs.append(segment)
         labels.append(label)
         runs.append(int(trial.runnumber))
 
     audit.update(
         total=len(trials),
-        lr_before_rejection=dict(lr),
+        task=name,
+        before=dict(before),
+        kept=dict(after),
         excluded=dict(exclusions),
-        artifact_by_hand=dict(flagged),
-        left=labels.count(1),
-        right=labels.count(2),
+        artifact_by_class=dict(flagged),
+        kept_duration_below_2s=short,
+        kept_duration_unknown=unknown,
         time_units=dict(units),
         run_counts=dict(Counter(runs)),
         run_reversals=int(np.sum(np.diff(runs) < 0)),
     )
+    if task == 1:
+        audit.update(
+            lr_before_rejection=dict(before),
+            artifact_by_hand=dict(flagged),
+            left=after["left"],
+            right=after["right"],
+        )
     if offsets:
         audit["control_offset_s"] = {
             "n": len(offsets),
@@ -146,12 +167,16 @@ def collect(bci, picks, n_channels, audit):
             "max": max(offsets),
         }
     if not epochs:
-        raise Unavailable("no_eligible_lr_trials")
-    return np.stack(epochs).astype(float, copy=False), np.asarray(labels)
+        raise Unavailable(f"no_eligible_{name.lower()}_trials")
+    return (
+        np.stack(epochs).astype(float, copy=False),
+        np.asarray(labels),
+        np.asarray(runs),
+    )
 
 
-def prepare(x, names, bads, montage):
-    """Interpolate using sensor geometry only. Filter each cropped trial separately."""
+def interpolate(x, names, bads, montage):
+    """Interpolate each cropped trial using sensor geometry only."""
     if bads:
         import mne
 
@@ -163,11 +188,15 @@ def prepare(x, names, bads, montage):
         epochs = mne.EpochsArray(x * 1e-6, info, baseline=None, verbose=False)
         epochs.interpolate_bads(method={"eeg": "spline"}, verbose=False)
         x = epochs.get_data(copy=False) * 1e6
-    filtered = sosfiltfilt(FILTER, x, axis=-1, padlen=27)
+    return x
+
+
+def filter_epochs(x, sos=FILTER):
+    filtered = sosfiltfilt(sos, x, axis=-1, padlen=27)
     return resample_poly(filtered, 1, NATIVE_HZ // OUTPUT_HZ, axis=-1)
 
 
-def read_day(root, person, day, *, audit):
+def read_crops(root, person, day, *, audit, tasks=(1,)):
     """Read one session into microvolts, with aggregate diagnostics only."""
     import mne
 
@@ -209,14 +238,44 @@ def read_day(root, person, day, *, audit):
             .ravel()
             .tolist(),
         )
-        x, y = collect(bci, picks, n_channels, record)
+        # A session can be several GB. Read it once and release it before filtering.
+        record["task_target_counts"] = dict(
+            Counter(
+                f"{optional_scalar(trial, 'tasknumber'):g}/{optional_scalar(trial, 'targetnumber'):g}"
+                for trial in np.atleast_1d(bci.TrialData).ravel(order="F")
+            )
+        )
+        crops = {}
+        for task in tasks:
+            name = TASKS[task]
+            details = (
+                record
+                if tasks == (1,)
+                else record.setdefault("tasks", {}).setdefault(name, {})
+            )
+            try:
+                crops[name] = collect(bci, picks, n_channels, details, task)
+            except Unavailable as exc:
+                details["error"] = str(exc)
+                if tasks == (1,):
+                    raise
         del bci
-        prepared = prepare(x, names, bads, montage)
+        if not crops:
+            raise Unavailable("no_eligible_task")
+        for task, (x, y, runs) in crops.items():
+            crops[task] = interpolate(x, names, bads, montage), y, runs
         record["interpolated"] = bads
-        return prepared, y, [name.upper() for name in names]
+        return crops, [name.upper() for name in names]
     except Unavailable as exc:
         record["error"] = str(exc)
         raise
     except (AttributeError, IndexError, ValueError, TypeError, OverflowError) as exc:
         record["error"] = "invalid_BCI_structure_or_geometry"
         raise Unavailable(record["error"]) from exc
+
+
+def read_day(root, person, day, *, audit):
+    """Preserve v0.2 horizontal model labels (1 left, 2 right) and filtering."""
+    crops, names = read_crops(root, person, day, audit=audit)
+    x, y, _ = crops["LR"]
+    return filter_epochs(x), 3 - y, names

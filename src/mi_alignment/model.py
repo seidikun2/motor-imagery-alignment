@@ -80,20 +80,29 @@ def decoder(x, y):
     return LogisticRegression(C=1, penalty="l2", max_iter=2000).fit(x, y)
 
 
-def coordinates(cov):
+def tangent_coordinates(cov):
     tangent = TangentSpace(metric="riemann", tsupdate=False).fit(cov)
-    scaler = StandardScaler().fit(tangent.transform(cov))
+    projected = tangent.transform(cov)
+    scaler = StandardScaler().fit(projected)
 
     def transform(c):
         return scaler.transform(tangent.transform(c))
 
-    z = transform(cov)
+    return transform, scaler.transform(projected)
+
+
+def reduce_space(z):
     pca = PCA(svd_solver="full", whiten=False).fit(z)
     s = pca.singular_values_
     rank = int(np.sum(s > s[0] * max(z.shape) * np.finfo(float).eps))
     if not rank:
         raise Unavailable("zero_source_rank")
-    return transform, z, pca, rank, 1 / np.sum(pca.explained_variance_ratio_**2)
+    return pca, rank, 1 / np.sum(pca.explained_variance_ratio_**2)
+
+
+def coordinates(cov):
+    transform, z = tangent_coordinates(cov)
+    return transform, z, *reduce_space(z)
 
 
 def calibrate(source, labels, prefix, y, method, fixed):

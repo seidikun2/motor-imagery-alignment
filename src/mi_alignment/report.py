@@ -322,6 +322,11 @@ def save(path, rows, simulated, n, start, overwrite, release, *, stieger_audit=N
             session_audit=stieger_audit,
             reserved=list(range(5, 12)),
         )
+    return publish(path, files, manifest, overwrite, verify)
+
+
+def publish(path, files, manifest, overwrite, validate):
+    """Check a complete temporary ZIP before atomically publishing it."""
     path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=path.parent) as tmp:
         temp = Path(tmp) / "report.zip"
@@ -340,7 +345,7 @@ def save(path, rows, simulated, n, start, overwrite, release, *, stieger_audit=N
             if manifest["zip_bytes"] == size:
                 break
             manifest["zip_bytes"] = size
-        result = verify(temp)
+        result = validate(temp)
         if overwrite:
             os.replace(temp, path)
         else:
