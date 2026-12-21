@@ -2,7 +2,7 @@
 
 Does compact EEG retain left versus right hand information across days, and does supervised rotation improve decoding beyond marginal translation? This is a within-person development study with a calibrated user. It does not reproduce an earlier experiment.
 
-## Run v0.6.0
+## Run v0.7.0
 
 Install [uv](https://docs.astral.sh/uv/) and use Python 3.11–3.13 (tested on 3.12). From the repository root, install the locked environment and run the offline tests.
 
@@ -10,6 +10,16 @@ Install [uv](https://docs.astral.sh/uv/) and use Python 3.11–3.13 (tested on 3
 uv sync --locked
 uv run --locked python -m unittest discover -s tests -v
 ```
+
+### Stieger 2021 · S3 and S5 only
+
+For the full pre-feedback replay, ERD/ERS and latent trajectories, run the following command on Linux. It processes all available S3/S5 pairs, even without S1, and never requests other sessions. S7 onward remains reserved.
+
+```sh
+bash scripts/overnight.sh --s3-s5 "/path/to/dados_stieger"
+```
+
+Open `results/stieger/s3-s5.zip` for the group figures (PDF, editable SVG and 600 dpi PNG), separate captions and participant-level tests in `statistics.csv`. The control is `s3-s5-simulation.zip`. Individual trajectory PDFs and trial tables stay in the local `s3-s5.parts` directory. Rerun the same command after interruption. See the [S3/S5 protocol](docs/s3-s5.md) for the direct CLI, eligibility, three main tests, four secondary tests and validation boundary.
 
 ### Stieger 2021 · overnight run through S5
 
@@ -33,7 +43,7 @@ uv run --locked python -m mi_alignment --simulate --longitudinal --stieger "/pat
 
 Open `results/stieger/longitudinal.zip` for the real study and `results/stieger/longitudinal-simulation.zip` for the software control. Start with the README inside the real ZIP. The [follow-up guide](docs/longitudinal.md) covers run-level cursor counts, timing, matched decoders and the S1–S3–S5 trajectories.
 
-Only this mode extends the Stieger reader to S5. At least one selected participant needs both S3 and S5 files. S1 provides baseline context. S2 and S4 are optional. S6 is unused and S7 onward remains reserved for validation. No previous ZIP or additional download is needed. The default destinations preserve the earlier reports.
+This mode extends the Stieger reader to S5. At least one selected participant needs both S3 and S5 files. S1 provides baseline context. S2 and S4 are optional. S6 is unused and S7 onward remains reserved for validation. No previous ZIP or additional download is needed. The default destinations preserve the earlier reports.
 
 ### Stieger 2021 · original individual trajectories through S4
 

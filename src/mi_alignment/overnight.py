@@ -1,21 +1,15 @@
 """Resumable follow-up, adding fixed within-day and source-only transfer comparisons."""
 
-import gzip
 import hashlib
 import json
-import platform
-import tempfile
 import time
 import zipfile
-import zlib
 from collections import defaultdict
-from importlib.metadata import version
-from pathlib import Path
 
 import numpy as np
 from threadpoolctl import threadpool_limits
 
-from . import longitudinal, profiles, stieger, study, study_report
+from . import checkpoints, longitudinal, profiles, stieger, study, study_report
 from .data import Unavailable
 from .report import csv_bytes, provenance
 
@@ -230,49 +224,8 @@ def summary(title, stats):
     return "\n".join(lines) + "\n"
 
 
-def digest(value):
-    return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
-
-
-def fingerprint(root, person, software):
-    """Use only the five expected filenames. Persist no local paths."""
-    inputs = []
-    if root is not None:
-        for day in longitudinal.DAYS:
-            path = stieger.session_path(root, person, day, longitudinal=True)
-            try:
-                st = path.stat()
-                inputs.append((st.st_size, st.st_mtime_ns))
-            except FileNotFoundError:
-                inputs.append(None)
-    return digest(
-        [software, person, str(root.resolve()) if root is not None else None, inputs]
-    )
-
-
 def part(folder, root, person, token, overwrite):
-    path = folder / f"P{person:03}-{token}.json.gz"
-    if not overwrite and path.is_file():
-        try:
-            with gzip.open(path, "rt", encoding="utf-8") as f:
-                saved = json.load(f)
-            if saved["token"] == token:
-                print("  resuming from verified checkpoint", flush=True)
-                return saved["data"]
-        except (OSError, EOFError, ValueError, KeyError, TypeError, zlib.error):
-            print("  unreadable checkpoint, recomputing", flush=True)
-    data = participant(root, person)
-    with tempfile.TemporaryDirectory(dir=folder) as temp:
-        tmp = Path(temp) / "part.gz"
-        with gzip.open(tmp, "wt", encoding="utf-8", compresslevel=3) as f:
-            json.dump(
-                {"token": token, "data": data},
-                f,
-                default=lambda v: v.item(),
-                allow_nan=False,
-            )
-        tmp.replace(path)
-    return data
+    return checkpoints.part(folder, root, person, token, overwrite, participant)
 
 
 def verify(path):
@@ -288,23 +241,12 @@ def verify(path):
 def run_overnight(path, root, n, overwrite):
     title = "SIMULATION" if root is None else stieger.TITLE
     start = time.monotonic()
-    software = [
-        provenance()["code_sha256"],
-        platform.python_version(),
-        *[
-            version(pkg)
-            for pkg in (
-                "mi-alignment",
-                "numpy",
-                "scipy",
-                "mne",
-                "scikit-learn",
-                "pyriemann",
-            )
-        ],
+    software = checkpoints.software_hash(provenance()["code_sha256"])
+    tokens = [
+        checkpoints.fingerprint(root, i, software, longitudinal.DAYS)
+        for i in range(1, n + 1)
     ]
-    tokens = [fingerprint(root, i, software) for i in range(1, n + 1)]
-    signature = digest(tokens)
+    signature = checkpoints.digest(tokens)
     if path.exists() and not overwrite:
         try:
             with zipfile.ZipFile(path) as z:
@@ -342,7 +284,8 @@ def run_overnight(path, root, n, overwrite):
             within.extend(result["within"])
             transfers.extend(result["transfers"])
         if any(
-            fingerprint(root, i, software) != token for i, token in enumerate(tokens, 1)
+            checkpoints.fingerprint(root, i, software, longitudinal.DAYS) != token
+            for i, token in enumerate(tokens, 1)
         ):
             raise SystemExit(
                 "Dataset changed during processing. Rerun with unchanged files."
