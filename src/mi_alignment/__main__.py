@@ -134,6 +134,11 @@ def main(argv=None):
     )
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument(
+        "--overnight",
+        action="store_true",
+        help="Run the full S1–5 follow-up and extended EEG comparisons with automatic per-participant resume.",
+    )
+    mode.add_argument(
         "--longitudinal",
         action="store_true",
         help="Follow horizontal EEG and cursor control through S5, comparing S3 to S5 (Stieger or synthetic).",
@@ -154,6 +159,8 @@ def main(argv=None):
     root = args.stieger if use_stieger else args.data
     if not args.simulate and root is None:
         parser.error("Choose --simulate, --data, or --stieger.")
+    if args.overnight and args.data is not None:
+        parser.error("--overnight supports Stieger or synthetic data only.")
     if args.longitudinal and args.data is not None:
         parser.error("--longitudinal supports Stieger or synthetic data only.")
     if args.profiles and args.data is not None:
@@ -166,7 +173,7 @@ def main(argv=None):
     n = args.limit or maximum
     if root is not None and not root.is_dir():
         parser.error("Dataset directory not found. Check the path and drive mount.")
-    if use_stieger and args.longitudinal:
+    if use_stieger and (args.longitudinal or args.overnight):
         if not any(
             all(
                 stieger.session_path(root, p, d, longitudinal=True).is_file()
@@ -200,6 +207,8 @@ def main(argv=None):
         filename = "investigation.zip" if args.investigate else "report.zip"
         if args.profiles:
             filename = "profiles.zip"
+        elif args.overnight:
+            filename = "overnight.zip"
         elif args.longitudinal:
             filename = "longitudinal.zip"
         args.output = (
@@ -221,10 +230,16 @@ def main(argv=None):
     for path, _, _ in jobs:
         if root is not None and path.resolve().is_relative_to(root.resolve()):
             parser.error("Keep output outside the dataset")
-        if path.is_dir() or (path.exists() and not args.overwrite):
+        if path.is_dir() or (
+            path.exists() and not args.overwrite and not args.overnight
+        ):
             parser.error(f"{path} exists. Choose another --output or use --overwrite.")
     for path, data, n in jobs:
-        if args.longitudinal:
+        if args.overnight:
+            from .overnight import run_overnight
+
+            run_overnight(path, data, n, args.overwrite)
+        elif args.longitudinal:
             from .longitudinal import run_longitudinal
 
             run_longitudinal(path, data, n, args.overwrite)

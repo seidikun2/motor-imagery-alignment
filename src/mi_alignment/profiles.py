@@ -59,16 +59,21 @@ def geometry(cov, y, early):
 
 def measure(x, names, y, runs):
     """A fresh LR decoder for every session. Earlier runs train, later runs test."""
+    cov, power = features(
+        stieger.filter_epochs(x), names, prepared_hz=stieger.OUTPUT_HZ
+    )
+    t = study.Trials({study.REF: cov}, y, runs, power)
+    return measure_trials(t)
+
+
+def measure_trials(t):
+    cov, power, y, runs = t.cov[study.REF], t.power, t.y, t.runs
     order = np.unique(runs)
     if len(order) != 6 or np.any(np.diff(runs) < 0):
         raise Unavailable("need_six_ordered_runs")
     early = runs < order[3]
     if any(np.sum(mask & (y == i)) < 2 for mask in (early, ~early) for i in (1, 2)):
         raise Unavailable("insufficient_class_in_block")
-    cov, power = features(
-        stieger.filter_epochs(x), names, prepared_hz=stieger.OUTPUT_HZ
-    )
-    t = study.Trials({study.REF: cov}, y, runs, power)
     first = study.Trials(
         {}, y[early], runs[early], {k: v[early] for k, v in power.items()}
     )
@@ -101,12 +106,13 @@ def measure(x, names, y, runs):
     return result
 
 
-def sessions(root, person, audit, *, longitudinal=False):
+def sessions(root, person, audit, *, longitudinal=False, transfer=None):
     """Keep every expected row, even if S1 or one of the middle sessions is absent."""
     pid = f"P{person:03}"
     days = stieger.LONGITUDINAL_DAYS if longitudinal else DAYS
     for day in days:
         row = {"participant": pid, "session": day}
+        expand = transfer is not None and day in (1, 3, 5)
         try:
             if root is None:
                 crops, names = study.synthetic(person, day)
@@ -117,6 +123,7 @@ def sessions(root, person, audit, *, longitudinal=False):
                     person,
                     day,
                     audit=audit,
+                    tasks=(1, 2, 3) if expand else (1,),
                     with_cursor=True,
                     longitudinal=longitudinal,
                 )
@@ -124,8 +131,18 @@ def sessions(root, person, audit, *, longitudinal=False):
                     {"C3", "C4"}.intersection(audit[-1]["interpolated"])
                 )
             row["sensors"] = " ".join(names)
-            x, y, runs = crops["LR"]
-            row.update(measure(x, names, y, runs))
+            if expand:
+                errors = {}
+                data = study.prepare(crops, names, errors=errors)
+                if errors and root is not None:
+                    audit[-1]["feature_errors"] = errors
+                transfer[day] = data, names
+                if "LR" not in data:
+                    raise Unavailable("missing_horizontal_task")
+                row.update(measure_trials(data["LR"]))
+            else:
+                x, y, runs = crops["LR"]
+                row.update(measure(x, names, y, runs))
         except Unavailable as exc:
             row["eeg_reason"] = str(exc)
         if root is not None:

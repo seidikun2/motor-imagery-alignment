@@ -307,32 +307,45 @@ def run_longitudinal(path, root, n, overwrite):
         for p in range(1, n + 1):
             print(f"{title} · longitudinal {p}/{n}", flush=True)
             rows.extend(profiles.sessions(root, p, audit, longitudinal=True))
-        results, primary = tables(rows)
-        files = {
-            "README.md": narrative(title, results, primary),
-            "sessions.csv": csv_bytes(rows),
-            "runs.csv": run_table(audit),
-            **{name: csv_bytes(records) for name, records in results.items()},
-            "overview.png": profiles.overview(
-                selected_series(rows, ODD),
-                title,
-                days=ODD,
-                decoder=PCA16,
-                label="Within-day PCA16 BACC (%)",
-            ),
-        }
-        changes = results["changes.csv"]
-        meta = profiles.profile_manifest(
-            title, n, DAYS, root is None, audit, changes, start
+        write_report(path, root, n, overwrite, start, rows, audit)
+
+
+def write_report(path, root, n, overwrite, start, rows, audit, *, extension=None):
+    title = "SIMULATION" if root is None else stieger.TITLE
+    results, primary = tables(rows)
+    files = {
+        "README.md": narrative(title, results, primary),
+        "sessions.csv": csv_bytes(rows),
+        "runs.csv": run_table(audit),
+        **{name: csv_bytes(records) for name, records in results.items()},
+        "overview.png": profiles.overview(
+            selected_series(rows, ODD),
+            title,
+            days=ODD,
+            decoder=PCA16,
+            label="Within-day PCA16 BACC (%)",
+        ),
+    }
+    changes = results["changes.csv"]
+    meta = profiles.profile_manifest(
+        title, n, DAYS, root is None, audit, changes, start
+    )
+    meta.update(
+        mode="longitudinal",
+        primary=primary,
+        validation_sessions=list(range(7, 12)),
+        pipeline="Horizontal 0.5 to 2 s cue, 5-35 Hz, 200 Hz, OAS, early-fit tangent and z-score, PCA16 and L2 logistic regression C=1. Compare PCA4, PCA8 and full tangent.",
+        interpretation="S5-S3 follow-up of a hypothesis selected using S3. S1 baseline. S6 unused. S7 onward reserved.",
+    )
+    validate = verify
+    if extension is not None:
+        extra_files, settings, validate = extension
+        meta.update(mode="overnight", overnight=settings)
+        files.update(extra_files)
+        files["README.md"] += (
+            "\nSee transfer.md for the extended decoder, alignment and frequency comparisons.\n"
         )
-        meta.update(
-            mode="longitudinal",
-            primary=primary,
-            validation_sessions=list(range(7, 12)),
-            pipeline="Horizontal 0.5 to 2 s cue, 5-35 Hz, 200 Hz, OAS, early-fit tangent and z-score, PCA16 and L2 logistic regression C=1. Compare PCA4, PCA8 and full tangent.",
-            interpretation="S5-S3 follow-up of a hypothesis selected using S3. S1 baseline. S6 unused. S7 onward reserved.",
-        )
-        publish(path, files, meta, overwrite, verify)
+    publish(path, files, meta, overwrite, validate)
     print(f"{title} {path}  {meta['elapsed_seconds']} s")
     for r in changes:
         if (

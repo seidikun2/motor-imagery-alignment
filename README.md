@@ -2,7 +2,7 @@
 
 Does compact EEG retain left versus right hand information across days, and does supervised rotation improve decoding beyond marginal translation? This is a within-person development study with a calibrated user. It does not reproduce an earlier experiment.
 
-## Run v0.5.0
+## Run v0.6.0
 
 Install [uv](https://docs.astral.sh/uv/) and use Python 3.11–3.13 (tested on 3.12). From the repository root, install the locked environment and run the offline tests.
 
@@ -10,6 +10,18 @@ Install [uv](https://docs.astral.sh/uv/) and use Python 3.11–3.13 (tested on 3
 uv sync --locked
 uv run --locked python -m unittest discover -s tests -v
 ```
+
+### Stieger 2021 · overnight run through S5
+
+On Linux, use one command from the project root for the synthetic control, the full longitudinal follow-up and the extended transfer study.
+
+```sh
+bash scripts/overnight.sh "/path/to/dados_stieger"
+```
+
+The launcher requests temporary sleep inhibition if supported, stays in the foreground and appends progress to `results/stieger/overnight.log`. Keep the terminal open and the dataset mounted. If interrupted, repeat the same command to reuse completed participants. Read `README.md` and `transfer.md` inside `results/stieger/overnight.zip`. The control is `results/stieger/overnight-simulation.zip`. No separate longitudinal or investigation run is required. S6 is unused and S7 onward remains reserved.
+
+See the [overnight study guide](docs/overnight.md) for the direct Python command, comparisons, file descriptions, checkpoint limitations and differences from the earlier transfer study.
 
 ### Stieger 2021 · longitudinal follow-up through S5
 

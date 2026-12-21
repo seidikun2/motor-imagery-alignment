@@ -71,6 +71,11 @@ def load(root, person, session, audit):
         crops, names = stieger.read_crops(
             root, person, session, audit=audit, tasks=(1, 2, 3)
         )
+    return prepare(crops, names), names
+
+
+def prepare(crops, names, *, errors=None):
+    """Build the five horizontal profiles and reference-band vertical and 2D data."""
     data = {}
     for task in tuple(crops):
         x, y, runs = crops.pop(task)
@@ -89,11 +94,20 @@ def load(root, person, session, audit):
                 output="sos",
             )
             epochs = stieger.filter_epochs(x, sos)
-            cov[band], power = features(epochs, names, prepared_hz=stieger.OUTPUT_HZ)
+            try:
+                cov[band], power = features(
+                    epochs, names, prepared_hz=stieger.OUTPUT_HZ
+                )
+            except Unavailable as exc:
+                if errors is None:
+                    raise
+                errors[f"{task}_{band}"] = str(exc)
+                continue
             if band == REF:
                 reference_power = power
-        data[task] = Trials(cov, y, runs, reference_power)
-    return data, names
+        if REF in cov:
+            data[task] = Trials(cov, y, runs, reference_power)
+    return data
 
 
 def horizontal_subset(trials):
@@ -110,6 +124,8 @@ def project(source, target, bands, train=slice(None), test=slice(None)):
     """Learn a common chart per band from the training rows only, then concatenate."""
     left, right = [], []
     for band in bands:
+        if band not in source.cov or band not in target.cov:
+            raise Unavailable("missing_frequency_band")
         transform, z = tangent_coordinates(source.cov[band][train])
         left.append(z)
         right.append(transform(target.cov[band][test]))
@@ -145,8 +161,8 @@ def scores(y, pred, classes):
     )
 
 
-def tune(trials, classes):
-    """Single prespecified forward validation in S1. Refit the entire chart per split."""
+def tune(trials, classes, k=8):
+    """Single forward validation in the source session. Refit the entire chart per split."""
     runs = np.unique(trials.runs)
     if len(runs) != 6 or np.any(np.diff(trials.runs) < 0):
         raise Unavailable("need_six_ordered_source_runs")
@@ -156,9 +172,9 @@ def tune(trials, classes):
     ):
         raise Unavailable("missing_source_split_class")
     a, b, pca, rank, _ = project(trials, trials, (REF,), train, ~train)
-    if rank < 8:
-        raise Unavailable("validation_rank_below_8")
-    a, b = pca.transform(a)[:, :8], pca.transform(b)[:, :8]
+    if rank < k:
+        raise Unavailable(f"validation_rank_below_{k}")
+    a, b = pca.transform(a)[:, :k], pca.transform(b)[:, :k]
     chosen = {}
     for kind in DECODERS:
         best = -1
@@ -241,13 +257,19 @@ def contrast_cosines(source, y, test, labels, classes):
     return values
 
 
-def evaluate(source, target, task, profile, base):
+def evaluate(
+    source, target, task, profile, base, *, budgets=(PREFIX,), tuned_dims=("8",)
+):
+    """Keep the test suffix fixed across nested calibration budgets."""
+    start = max(budgets)
+    if min(budgets) <= 0 or len(set(budgets)) != len(budgets):
+        raise ValueError("Expected distinct positive calibration sizes")
     classes = stieger.CLASSES["LR" if task == CROSS else task]
     if not all(np.any(source.y == i) for i in classes):
         raise Unavailable("missing_source_class")
-    if len(target.y) <= PREFIX:
+    if len(target.y) <= start:
         raise Unavailable("short_target")
-    labels, test_y = target.y[:PREFIX], target.y[PREFIX:]
+    test_y = target.y[start:]
     if not all(np.any(test_y == i) for i in classes):
         raise Unavailable("missing_test_class")
     a, b, pca, rank, pr = project(source, target, PIPELINES[profile])
@@ -275,24 +297,37 @@ def evaluate(source, target, task, profile, base):
         meta["centroid_rank"] = int(
             np.linalg.matrix_rank(centers - centers.mean(0), tol=EPS)
         )
-        meta.update(contrast_cosines(x, source.y, t[PREFIX:], test_y, classes))
+        meta.update(contrast_cosines(x, source.y, t[start:], test_y, classes))
         variants = {(kind, "fixed"): (1.0, 1.0, None) for kind in DECODERS}
-        if k == "8" and profile == REF and task != CROSS:
+        if k in tuned_dims and profile == REF and task != CROSS:
             try:
                 variants.update(
-                    {(kind, "tuned"): v for kind, v in tune(source, classes).items()}
+                    {
+                        (kind, "tuned"): v
+                        for kind, v in tune(source, classes, int(k)).items()
+                    }
                 )
             except Unavailable as exc:
                 yield dict(meta, selection="tuned", reason=str(exc))
         configs = []
-        for method in methods:
-            try:
-                aligned, info = align(
-                    x, source.y, t[:PREFIX], labels, t[PREFIX:], classes, method
-                )
-                configs.append((method, aligned, info))
-            except Unavailable as exc:
-                yield dict(meta, method=method, reason=str(exc))
+        for budget in budgets:
+            details = (
+                {} if budgets == (PREFIX,) else {"budget": budget, "test_start": start}
+            )
+            for method in methods:
+                try:
+                    aligned, info = align(
+                        x,
+                        source.y,
+                        t[:budget],
+                        target.y[:budget],
+                        t[start:],
+                        classes,
+                        method,
+                    )
+                    configs.append((method, aligned, {**details, **info}))
+                except Unavailable as exc:
+                    yield dict(meta, method=method, reason=str(exc), **details)
         for (kind, selection), (c, factor, validation) in variants.items():
             clf = classifier(kind, x, source.y, c, factor)
             params = {

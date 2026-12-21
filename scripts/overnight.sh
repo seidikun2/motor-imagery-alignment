@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Run in the foreground. Inhibit sleep only for the lifetime of the command.
+set -euo pipefail
+
+if [[ $# != 1 || ! -d "$1" ]]; then
+    echo 'Usage: bash scripts/overnight.sh "/path/to/dados_stieger"' >&2
+    exit 2
+fi
+root=$(cd -- "$1" && pwd -P)
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
+umask 077
+mkdir -p results/stieger
+log=results/stieger/overnight.log
+
+run_stieger_overnight() {
+    date -Is
+    local -a command=(uv run --locked python -u -m mi_alignment --simulate --overnight --stieger "$root")
+    local -a inhibit=(systemd-inhibit --what=sleep --mode=block --why="Stieger longitudinal EEG analysis")
+    if command -v systemd-inhibit >/dev/null && "${inhibit[@]}" true 2>/dev/null; then
+        echo 'Requesting a temporary sleep inhibitor while the study runs.'
+        "${inhibit[@]}" "${command[@]}" || return $?
+    else
+        echo 'Aviso: mantenha o computador acordado. A suspensão automática continua disponível.' >&2
+        "${command[@]}" || return $?
+    fi
+    echo 'Completed. See results/stieger/overnight.zip and overnight-simulation.zip.'
+}
+run_stieger_overnight 2>&1 | tee -a "$log"

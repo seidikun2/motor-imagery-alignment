@@ -1,6 +1,6 @@
 [project]
 name = "mi-alignment"
-version = "0.5.0"
+version = "0.6.0"
 requires-python = ">=3.11,<3.14"
 dependencies = [
     "numpy>=2,<3",
