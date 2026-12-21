@@ -23,40 +23,65 @@ def _captions(simulated):
     )
     return f"""# {title}
 
-Exploratory horizontal imagery study. Check manifest.json for missing pairs and failures.
-Each point, line or within-person difference represents one participant. Intervals are
-pointwise 95% participant percentile bootstrap intervals. p_H denotes two-sided
-Holm-adjusted p within each figure. A dash indicates an unavailable test.
+Estudo exploratório de imagética das mãos. Consulte manifest.json para
+pares ausentes e falhas. Os ICs de 95% são pontuais, por reamostragem de
+participantes. p_H indica o valor de p bilateral com ajuste de Holm em
+cada família de testes. Um traço ou n/d indica um resultado indisponível.
 
-## Figure 1 · primary
+## Figura 1 · primary
 
-A. Spearman correlation of S5 minus S3 changes in early central mu lateralization
-(first three horizontal runs) and late valid cursor accuracy (last three runs).
-B. Percentage reduction of S5 central mu mean squared error (EQM) relative to a
-hand + baseline model when adding S3-trained tangent components. The representation
-excludes C3, C4, O1 and O2. Diamond and whiskers show the mean and its interval.
-C. S5 balanced accuracy (BACC) without and with translation. The S3 logistic model
-uses 16 PCs, a forward filter and the first 16 eligible S5 trials without labels.
-The paired test starts on trial 17. Bars show means. Δ is in percentage points (pp).
+A. Correlação de Spearman entre mudanças de S3 para S5 na lateralização das
+três primeiras séries e na taxa de acerto do cursor nas três últimas.
+B. Redução percentual média do erro quadrático médio (EQM) na predição da
+assimetria em S5 (C4 − C3 ou O2 − O1, em dB). Comparamos um modelo que usa
+mão e potência basal com o mesmo modelo acrescido dos componentes tangentes
+de S3. Os componentes excluem C3, C4, O1 e O2. Valores positivos indicam
+menor erro com os componentes.
+Em A e B, os losangos indicam o contraste principal de mu em C3/C4.
+Os círculos mostram estimativas descritivas. As linhas indicam ICs de 95%.
+Veja context.csv para os valores e tamanhos das amostras de cada linha.
 
-## Figure 2 · lateralization
+C. Uma barra por participante, da maior perda ao maior ganho de acurácia
+balanceada (BACC) em S5 com a translação, em pontos percentuais (pp).
+O traço horizontal descontínuo indica a média das diferenças. A seta liga
+as médias sem e com translação. A regressão logística usa 16 componentes de
+S3 e filtro causal. As 16 primeiras tentativas elegíveis de S5 calibram a
+translação sem rótulos. A avaliação começa na 17ª tentativa.
 
-A–D. Early-run mu and beta lateralization at C3/C4 and posterior control O1/O2.
-L is ipsilateral minus contralateral change in dB, equally weighted across hands.
-Bars show means. Δ is the mean within-person difference S5 minus S3.
+## Figura 2 · lateralization
 
-## Individual PDFs in the local checkpoint directory
+Mudança média individual (S5 − S3) na lateralização de mu e beta em C3/C4
+e no controle posterior O1/O2 nas três primeiras séries. A lateralização
+é a diferença ipsilateral menos contralateral das respostas relativas à
+linha de base, em dB, com pesos iguais para as mãos.
 
-A–B. Diamonds mark baseline. Increasing circles mark hand means for six overlapping
-one-second windows with 200 ms steps. D and E denote right and left. The two
-log-covariance PCs are fitted on early S3 only. Both plots use the late runs.
-C. Late-run central response in dB relative to baseline. Descriptive only.
+## Figura 3 · geometry
 
-See statistics.csv for raw and adjusted probabilities, valid resamples and sample
-sizes. A uses permutation of participant ranks. Other tests flip the signs of
-participant differences under a symmetric null. The cursor is recorded behavior.
-Replay makes one prediction per trial from the observed prefix. It cannot measure
-the effect of changing feedback. Protocol, exclusions and assumptions are in docs/s3-s5.md.
+A. Para cada pessoa, calculamos a média da representação da mão direita
+menos a da esquerda em cada sessão, nos mesmos 16 eixos de S3, com todos os
+sensores. O cosseno entre os dois vetores vale +1 para a mesma direção,
+0 para direções ortogonais e −1 para direções opostas. A linha tracejada
+marca a mediana. Contrastes nulos ou com menos de duas tentativas por mão
+ficam sem estimativa. Veja geometry.csv e cosine_summary.csv.
+B. Cada coluna liga o cosseno acima ao ganho de BACC da mesma pessoa abaixo.
+A ordem usa os rótulos de S5 a partir da 17ª tentativa, após as previsões.
+O ganho e o cosseno usam as mesmas tentativas de S5. A figura é descritiva
+e não avalia se o cosseno prevê quem se beneficia da translação.
+
+## PDFs individuais na pasta local de resultados parciais
+
+A e B. Losangos marcam a linha de base. Círculos crescentes indicam médias
+por mão (D e E) em seis janelas de um segundo com passo de 200 ms. Os dois
+componentes das log-covariâncias são ajustados nas séries iniciais de S3.
+Ambos os gráficos mostram as séries finais. C. Resposta central nas séries
+finais, em dB relativos à linha de base.
+
+Os três testes principais e os quatro de lateralização formam famílias
+separadas em statistics.csv. A figura 1A usa permutação entre participantes.
+Os demais testes usam inversão de sinais sob simetria das diferenças.
+O cursor reflete o comportamento registrado. O teste pseudo-online produz
+uma previsão por tentativa e não mede o efeito de mudar o feedback.
+O protocolo e as exclusões estão em docs/s3-s5.md.
 """.encode()
 
 
@@ -103,16 +128,22 @@ def _available(root, n):
 def _summarize(tables, simulated):
     indicators = replay_stats.indicators(tables)
     stats = replay_stats.tests(indicators)
+    context = replay_stats.context(indicators, stats)
+    cosine = replay_stats.cosine_summary([r["cos_right_left"] for r in indicators])
     files = {name + ".csv": csv_bytes(rows) for name, rows in tables.items()}
     files.update(
         {
             "cohort.csv": csv_bytes(list(replay_stats.cohort(tables["replay"]))),
             "indicators.csv": csv_bytes(indicators),
             "statistics.csv": csv_bytes(stats),
+            "context.csv": csv_bytes(context),
+            "cosine_summary.csv": csv_bytes([cosine]),
             "README.md": _captions(simulated),
         }
     )
-    files.update(replay_figures.group_figures(indicators, stats, simulated))
+    files.update(
+        replay_figures.group_figures(indicators, stats, context, cosine, simulated)
+    )
     return files
 
 

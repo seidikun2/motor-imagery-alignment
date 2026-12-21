@@ -1,6 +1,7 @@
 """Participant-level inference for the S3/S5 study. No trial-level p-values."""
 
 from collections import defaultdict
+from itertools import product
 from math import factorial
 
 import numpy as np
@@ -44,16 +45,19 @@ def _interval(values, *, seed=SEED, paired_y=None):
     return result
 
 
+def _finite_pairs(values, y):
+    x = np.asarray(values, dtype=float)
+    if y is None:
+        return x[np.isfinite(x)], None
+    y = np.asarray(y, dtype=float)
+    ok = np.isfinite(x) & np.isfinite(y)
+    return x[ok], y[ok]
+
+
 def estimate(name, values, unit, *, y=None, seed=SEED):
     """Mean of within-person differences or Spearman rho. Two-sided absolute null."""
-    x = np.asarray(values, dtype=float)
+    x, y = _finite_pairs(values, y)
     correlation = y is not None
-    if correlation:
-        y = np.asarray(y, dtype=float)
-        ok = np.isfinite(x) & np.isfinite(y)
-        x, y = x[ok], y[ok]
-    else:
-        x = x[np.isfinite(x)]
     n = len(x)
     result = {
         "contrast": name,
@@ -133,10 +137,13 @@ def indicators(tables):
         if (r["baseline"], r["block"], r["hand"]) == ("primary", "early", "right"):
             key = f"L_{r['roi']}_{r['band']}_{r['session']}"
             by_id[r["participant"]][key] = r["L_balanced_db"]
+    for r in tables["geometry"]:
+        by_id[r["participant"]]["cos_right_left"] = r["cos_right_left"]
     for r in tables["readout"]:
-        if r["omit_four"] and r["band"] == "mu":
+        if r["omit_four"]:
             v = r["fraction_reduced"]
-            by_id[r["participant"]][r["roi"] + "_reduction_pct"] = (
+            suffix = "_beta" if r["band"] == "beta" else ""
+            by_id[r["participant"]][r["roi"] + suffix + "_reduction_pct"] = (
                 None if v is None else 100 * v
             )
     for r in tables["replay"]:
@@ -181,6 +188,75 @@ def tests(rows):
                 estimate(name, column(name), "dB", seed=SEED + 3 + len(secondary))
             )
     return holm(primary, "primary") + holm(secondary, "lateralization")
+
+
+def cosine_summary(values):
+    """Descriptive median with a participant bootstrap. Zero is neither sign."""
+    x = np.asarray(values, float)
+    x = x[np.isfinite(x)]
+    result = {
+        "n": len(x),
+        "positive": int((x > 0).sum()),
+        "negative": int((x < 0).sum()),
+        "median": np.median(x) if len(x) else None,
+        "lo": None,
+        "hi": None,
+    }
+    if len(x) >= 3:
+        samples = np.random.default_rng(SEED + 7).choice(x, (BOOTSTRAPS, len(x)))
+        result["lo"], result["hi"] = np.percentile(
+            np.median(samples, axis=1), [2.5, 97.5]
+        )
+    return result
+
+
+def descriptive(values, *, seed, y=None):
+    """Context rows for forest plots. No extra hypothesis tests."""
+    x, y = _finite_pairs(values, y)
+    result = {"n": len(x), "estimate": None, "lo": None, "hi": None}
+    if len(x) < 3 or (y is not None and (np.ptp(x) == 0 or np.ptp(y) == 0)):
+        return result
+    result.update(_interval(x, seed=seed, paired_y=y))
+    result["estimate"] = (
+        np.mean(x) if y is None else np.clip(_rank_unit(x) @ _rank_unit(y), -1, 1)
+    )
+    return result
+
+
+def context(rows, stats):
+    """Same early EEG, late cursor and four-sensor exclusion in all four rows."""
+
+    def column(key):
+        return [r.get(key) for r in rows]
+
+    result = []
+    main = {r["contrast"]: r for r in stats}
+    for i, (region, band) in enumerate(product(REGIONS, BANDS)):
+        primary = (region, band) == ("central", "mu")
+        if primary:
+            corr = main["mu_cursor"]
+            reduction = main["mu_readout"]
+        else:
+            corr = descriptive(
+                column(f"delta_L_{region}_{band}"),
+                y=column("delta_cursor_pp"),
+                seed=SEED + 7 + i,
+            )
+            suffix = "_beta" if band == "beta" else ""
+            reduction = descriptive(
+                column(region + suffix + "_reduction_pct"), seed=SEED + 10 + i
+            )
+        for measure, estimate_row in (("cursor", corr), ("readout", reduction)):
+            result.append(
+                {
+                    "measure": measure,
+                    "roi": region,
+                    "band": band,
+                    "primary": primary,
+                    **{key: estimate_row[key] for key in ("n", "estimate", "lo", "hi")},
+                }
+            )
+    return result
 
 
 def cohort(rows):

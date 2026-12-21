@@ -2,7 +2,7 @@
 
 Does compact EEG retain left versus right hand information across days, and does supervised rotation improve decoding beyond marginal translation? This is a within-person development study with a calibrated user. It does not reproduce an earlier experiment.
 
-## Run v0.7.0
+## Run v0.7.1
 
 Install [uv](https://docs.astral.sh/uv/) and use Python 3.11–3.13 (tested on 3.12). From the repository root, install the locked environment and run the offline tests.
 
@@ -19,7 +19,7 @@ For the full pre-feedback replay, ERD/ERS and latent trajectories, run the follo
 bash scripts/overnight.sh --s3-s5 "/path/to/dados_stieger"
 ```
 
-Open `results/stieger/s3-s5.zip` for the group figures (PDF, editable SVG and 600 dpi PNG), separate captions and participant-level tests in `statistics.csv`. The control is `s3-s5-simulation.zip`. Individual trajectory PDFs and trial tables stay in the local `s3-s5.parts` directory. Rerun the same command after interruption. See the [S3/S5 protocol](docs/s3-s5.md) for the direct CLI, eligibility, three main tests, four secondary tests and validation boundary.
+Open `results/stieger/s3-s5.zip` for the group figures (PDF, editable SVG and 600 dpi PNG), separate captions and participant-level tests in `statistics.csv`. The main figure compares central and posterior estimates and shows each participant’s BACC gain or loss. The supplementary `geometry` figure shows the cosine between right-minus-left contrasts across visits, computed only after scoring. The control is `s3-s5-simulation.zip`. Individual trajectory PDFs and trial tables stay in the local `s3-s5.parts` directory. Rerun the same command after interruption. See the [S3/S5 protocol](docs/s3-s5.md) for the direct CLI, eligibility, three main tests, four secondary tests and validation boundary.
 
 ### Stieger 2021 · overnight run through S5
 

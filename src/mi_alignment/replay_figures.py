@@ -5,6 +5,7 @@ from io import BytesIO
 import numpy as np
 from matplotlib import rc_context
 from matplotlib.figure import Figure
+from matplotlib.lines import Line2D
 from matplotlib.ticker import MaxNLocator
 
 from .replay import BANDS, DAYS
@@ -66,193 +67,377 @@ def export(fig, stem, simulated):
     return files
 
 
-def _axis(ax, letter):
-    ax.text(
-        -0.25,
-        1.22,
-        letter,
-        transform=ax.transAxes,
-        ha="left",
-        va="top",
-        weight="bold",
-        fontsize=11,
-    )
-    ax.yaxis.set_major_locator(MaxNLocator(nbins=5, min_n_ticks=3))
+def _num(value, decimals=2):
+    if abs(value) < 0.5 * 10 ** (-decimals):
+        value = 0.0
+    return f"{value:.{decimals}f}".replace("-", "−").replace(".", ",")
 
 
-def _num(value):
-    return f"{value:.2f}".replace("-", "−")
-
-
-def annotate(ax, letter, test, symbol):
-    _axis(ax, letter)
-    n = test["n"]
-    if test["p_holm"] is None:
-        label = f"n = {n}    —"
-    else:
-        p = test["p_holm"]
-        prob = "< 0.001" if p < 0.001 else f"= {p:.3f}"
-        label = (
-            f"{symbol} = {_num(test['estimate'])} [{_num(test['lo'])}, {_num(test['hi'])}]"
-            f"\nn = {n}    $p_{{H}}$ {prob}"
-        )
-    ax.text(
-        0.5,
-        1.055,
-        label,
-        ha="center",
-        va="bottom",
-        fontsize=6.6 if ax.get_subplotspec().get_gridspec().ncols == 4 else 7.2,
-        transform=ax.transAxes,
-        linespacing=1.35,
-    )
+def _p(value):
+    if value is None:
+        return "—"
+    return "< 0,001" if value < 0.001 else "= " + _num(value, 3)
 
 
 def _zero(ax):
     ax.axhline(0, color=GREY, ls=(0, (3, 3)), lw=0.65, zorder=0)
 
 
-def scatter(ax, x, y, xlabel):
-    x, y = np.asarray(x, float), np.asarray(y, float)
-    ok = np.isfinite(x) & np.isfinite(y)
-    if ok.any():
-        _zero(ax)
-        ax.axvline(0, color=GREY, ls=(0, (3, 3)), lw=0.65, zorder=0)
-        ax.scatter(
-            x[ok],
-            y[ok],
-            s=15,
-            color=GREEN,
-            linewidths=0.35,
-            edgecolors="white",
-            alpha=0.85,
-        )
-        ax.margins(0.09)
-        ax.xaxis.set_major_locator(MaxNLocator(nbins=4))
+def _head(fig, x, y, letter, title, subtitle):
+    fig.text(x, y, letter, fontsize=11, color=GREEN, weight="bold")
+    fig.text(x + 0.026, y, title, fontsize=9.6, weight="bold")
+    fig.text(x, y - 0.067, subtitle, fontsize=8, color="#415D6C")
+
+
+def _effect(fig, x, test, label, unit=""):
+    """Reserve two lines for the target estimate and the inferential context."""
+    if test["estimate"] is None:
+        fig.text(x, 0.099, f"{label}   ·   n = {test['n']}", weight="bold")
+        fig.text(x, 0.035, "Estimativa indisponível", color="#526A78")
+        return
+    value = f"{label}   {_num(test['estimate'])}{unit}"
+    fig.text(x, 0.103, value, fontsize=9.6, weight="bold", color=GREEN)
+    fig.text(
+        x + 0.297, 0.103, f"$p_{{H}}$ {_p(test['p_holm'])}", ha="right", fontsize=8.5
+    )
+    ci = (
+        f"IC 95%   {_num(test['lo'])} a {_num(test['hi'])}"
+        if test["lo"] is not None
+        else "IC 95%   —"
+    )
+    fig.text(x, 0.034, ci, fontsize=8, color="#415D6C")
+    fig.text(
+        x + 0.297, 0.034, f"n = {test['n']}", fontsize=8, ha="right", color="#415D6C"
+    )
+
+
+def _axis_style(ax):
+    ax.spines[["left", "bottom"]].set_color(GREY)
+    ax.tick_params(color=GREY, pad=3)
+
+    def tick(value, _):
+        return _num(value, 2).rstrip("0").rstrip(",")
+
+    ax.xaxis.set_major_formatter(tick)
+    ax.yaxis.set_major_locator(MaxNLocator(nbins=5, min_n_ticks=3))
+    ax.yaxis.set_major_formatter(tick)
+
+
+def _forest(ax, labels, records, axis_label, correlation=False):
+    """Labels follow the observations, with the tested row in bold."""
+    _axis_style(ax)
+    ax.spines["left"].set_visible(False)
+    ax.axvline(0, color=GREY, ls=(0, (3, 3)), lw=0.7, zorder=0)
+    ax.tick_params(axis="y", length=0, pad=6)
+    ax.set_yticks(range(len(labels)), labels)
+    ax.set_ylim(len(labels) - 0.5, -0.5)
+    if correlation:
+        ax.set_xlim(-1.04, 1.04)
+        ax.set_xticks([-1, -0.5, 0, 0.5, 1])
     else:
-        ax.set_xticks([])
-        ax.set_yticks([])
-        ax.text(0.5, 0.5, "—", fontsize=12, ha="center", transform=ax.transAxes)
-    ax.set_xlabel(xlabel)
-    ax.set_ylabel("Δ cursor (pp)")
+        ax.xaxis.set_major_locator(MaxNLocator(nbins=4))
+        ax.margins(x=0.1)
+    for i, rec in enumerate(records):
+        main = rec["primary"]
+        color = GREEN if main else "#657D90"
+        if main:
+            ax.get_yticklabels()[i].set_weight("bold")
+            ax.get_yticklabels()[i].set_color(GREEN)
+        if rec["estimate"] is None:
+            ax.text(
+                0.86,
+                i,
+                "n/d",
+                ha="center",
+                va="center",
+                color="#526A78",
+                transform=ax.get_yaxis_transform(),
+            )
+            continue
+        if rec["lo"] is not None:
+            ax.hlines(i, rec["lo"], rec["hi"], lw=1.6 if main else 1.1, color=color)
+        ax.plot(
+            rec["estimate"],
+            i,
+            marker="D" if main else "o",
+            ms=5 if main else 4,
+            color=color,
+            mec="white",
+            mew=0.45,
+        )
+    ax.set_xlabel(axis_label, labelpad=5)
 
 
-def distribution(ax, values, test, ylabel):
-    """Signed individual effects and their mean with a percentile interval."""
+def cosine_histogram(ax, values, summary):
+    """Fixed width bins with a boundary at zero, common scale for all studies."""
+    _axis_style(ax)
     x = np.asarray(values, float)
     x = x[np.isfinite(x)]
-    _zero(ax)
-    if len(x):
-        offsets = np.random.default_rng(42).uniform(-0.165, 0.165, len(x))
-        ax.scatter(
-            offsets,
-            x,
-            s=13,
-            alpha=0.8,
-            color=np.where(x >= 0, BLUE, ORANGE),
-            edgecolors="white",
-            linewidths=0.3,
-        )
-        if test["lo"] is not None:
-            ax.vlines(0.67, test["lo"], test["hi"], lw=1.4, color=INK)
-            ax.hlines([test["lo"], test["hi"]], 0.615, 0.725, lw=1, color=INK)
-        ax.scatter(0.67, np.mean(x), color=INK, marker="D", s=18, zorder=4)
-    ax.set(xlim=(-0.36, 1.02), ylabel=ylabel)
-    ax.set_xticks([0, 0.67], ["Individual", "Média"])
-
-
-def paired(ax, first, last, labels, ylabel):
-    a, b = np.asarray(first, float), np.asarray(last, float)
-    ok = np.isfinite(a) & np.isfinite(b)
-    a, b = a[ok], b[ok]
-    if len(a):
-        ax.plot(
-            [0, 1], np.vstack([a, b]), lw=0.55, color="#8399A9", alpha=0.52, zorder=1
-        )
-        for i, z, c in [(0, a, BLUE), (1, b, ORANGE)]:
-            ax.scatter(
-                np.full(len(z), i),
-                z,
-                color=c,
-                alpha=0.8,
-                s=10,
-                edgecolors="white",
-                linewidths=0.3,
-                zorder=2,
-            )
-            ax.hlines(z.mean(), i - 0.12, i + 0.12, lw=1.65, color=INK, zorder=4)
-    ax.set_xlim(-0.3, 1.3)
-    ax.set_xticks([0, 1], labels)
-    ax.set_ylabel(ylabel)
-
-
-def layout(panels=3):
-    fig = Figure(figsize=(7.1, 2.95))
-    axes = fig.subplots(1, panels)
-    fig.subplots_adjust(
-        left=0.085,
-        right=0.983,
-        top=0.75,
-        bottom=0.18,
-        wspace=0.55 if panels == 3 else 0.65,
+    bins = np.linspace(-1, 1, 11)
+    counts, edges = np.histogram(x, bins=bins)
+    ax.bar(
+        edges[:-1] + 0.1,
+        counts,
+        width=0.18,
+        color=np.where(edges[:-1] < 0, ORANGE, BLUE),
     )
-    return fig, axes
+    ax.axvline(0, color=GREY, lw=0.75)
+    if len(x):
+        ax.axvline(summary["median"], color=INK, ls=(0, (3, 2)), lw=1.05)
+    ax.set_xlim(-1, 1)
+    ax.set_xticks([-1, -0.5, 0, 0.5, 1])
+    ax.set_ylim(0, max(1, counts.max() * 1.14))
+    ax.yaxis.set_major_locator(MaxNLocator(nbins=4, integer=True))
+    ax.set_xlabel("Cosseno entre contrastes", labelpad=5)
+    ax.set_ylabel("Participantes", labelpad=2)
 
 
-def group_figures(rows, tests, simulated):
-    by_name = {r["contrast"]: r for r in tests}
+def _bars(ax, gains):
+    _axis_style(ax)
+    x = np.arange(len(gains))
+    tied = np.abs(gains) <= 1e-10
+    ax.bar(x, gains, width=0.85, color=np.where(gains < 0, ORANGE, GREEN))
+    ax.axhline(0, color=GREY, lw=0.7)
+    if len(gains):
+        ax.axhline(np.mean(gains), color=INK, ls=(0, (3, 2)), lw=0.95)
+    if tied.any():
+        ax.plot(x[tied], np.zeros(tied.sum()), "_", ms=3, color=INK)
+    ax.set_xticks([])
+    ax.spines["bottom"].set_visible(False)
+    ax.set_xlim(-0.75, max(len(gains) - 0.25, 0.75))
+    ax.set_ylabel("Δ BACC (pp)", labelpad=2)
+    ax.margins(y=0.10)
 
-    def values(k):
-        return [r.get(k) for r in rows]
 
-    with rc_context(STYLE):
-        fig, (a, b, c) = layout()
-        annotate(a, "A", by_name["mu_cursor"], "ρ")
-        scatter(a, values("delta_L_central_mu"), values("delta_cursor_pp"), "ΔLμ (dB)")
-        annotate(b, "B", by_name["mu_readout"], "M")
-        distribution(
-            b,
-            values("central_reduction_pct"),
-            by_name["mu_readout"],
-            "Redução do EQM (%)",
-        )
-        annotate(c, "C", by_name["translation"], "Δ")
-        paired(
-            c,
-            values("unchanged"),
-            values("shifted"),
-            ["Original", "Translação"],
-            "BACC (%)",
-        )
-        files = export(fig, "figures/primary", simulated)
-
-        fig, axes = layout(4)
-        for i, (region, band) in enumerate((r, b) for r in REGIONS for b in BANDS):
-            key = f"L_{region}_{band}"
-            label = "C3/C4" if region == "central" else "O1/O2"
-            rhythm = "μ" if band == "mu" else "β"
-            ax = axes[i]
-            annotate(ax, "ABCD"[i], by_name["delta_" + key], "Δ")
-            _zero(ax)
-            paired(
-                ax,
-                values(key + "_3"),
-                values(key + "_5"),
-                ["S3", "S5"],
-                f"L{rhythm} (dB) · {label}",
+def summary_canvas():
+    """Common three-panel layout with separate estimates and confidence limits."""
+    fig = Figure(figsize=(8.85, 3.55))
+    starts = (0.018, 0.352, 0.686)
+    for x in (0.334, 0.668):
+        fig.add_artist(
+            Line2D(
+                [x, x], [0.03, 0.96], transform=fig.transFigure, lw=0.6, color="#D3E0E4"
             )
-        limit = max(max(map(abs, ax.get_ylim())) for ax in axes)
-        for ax in axes:
-            ax.set_ylim(-limit, limit)
-        files.update(export(fig, "figures/lateralization", simulated))
+        )
+    for x in starts:
+        fig.add_artist(
+            Line2D(
+                [x, x + 0.297],
+                [0.193, 0.193],
+                transform=fig.transFigure,
+                lw=0.6,
+                color="#D3E0E4",
+            )
+        )
+    return fig, starts
+
+
+def translation_panel(fig, right, unchanged, shifted, test):
+    """Report the same complete pairs in the bars, counts and both means."""
+    before, after = np.asarray(unchanged, float), np.asarray(shifted, float)
+    keep = np.isfinite(before) & np.isfinite(after)
+    gains = np.sort(after[keep] - before[keep])
+    better = int((gains > 1e-10).sum())
+    worse = int((gains < -1e-10).sum())
+    counts = (
+        (better, "melhora"),
+        (worse, "piora"),
+        (len(gains) - better - worse, "empate"),
+    )
+    subtitle = "   ·   ".join(
+        f"{n} {noun}" + ("s" if n != 1 else "") for n, noun in counts
+    )
+    _head(
+        fig,
+        right,
+        0.911,
+        "C",
+        "Alinhamento por translação",
+        subtitle,
+    )
+    ax = fig.add_axes([0.75, 0.353, 0.228, 0.435])
+    _bars(ax, gains)
+    if len(gains):
+        ax.set_xlabel(
+            f"BACC média   {_num(before[keep].mean())}% → {_num(after[keep].mean())}%",
+            labelpad=16,
+        )
+    _effect(fig, right, test, "Média", " pp")
+
+
+def _primary(rows, tests, context):
+    fig, (left, middle, right) = summary_canvas()
+    labels = ("μ   C3/C4", "β   C3/C4", "μ   O1/O2", "β   O1/O2")
+    _head(
+        fig,
+        left,
+        0.911,
+        "A",
+        "EEG e controle do cursor",
+        "Δ lateralização e Δ acerto   ·   S5 − S3",
+    )
+    associations = [r for r in context if r["measure"] == "cursor"]
+    if any(r["n"] for r in associations):
+        _forest(
+            fig.add_axes([0.117, 0.353, 0.190, 0.435]),
+            labels,
+            associations,
+            "ρ de Spearman  ·  IC 95%",
+            True,
+        )
+    else:
+        fig.text(
+            left + 0.148,
+            0.53,
+            "Sem dados pareados do cursor",
+            ha="center",
+            color="#526A78",
+        )
+    _effect(fig, left, tests["mu_cursor"], "μ · C3/C4")
+
+    _head(
+        fig,
+        middle,
+        0.911,
+        "B",
+        "Assimetria prevista em S5",
+        "PCs de S3 sem C3/C4 e O1/O2",
+    )
+    _forest(
+        fig.add_axes([0.434, 0.353, 0.207, 0.435]),
+        labels,
+        [r for r in context if r["measure"] == "readout"],
+        "Redução do EQM (%)  ·  IC 95%",
+    )
+    _effect(fig, middle, tests["mu_readout"], "μ · C3/C4", "%")
+
+    translation_panel(
+        fig,
+        right,
+        [r["unchanged"] for r in rows],
+        [r["shifted"] for r in rows],
+        tests["translation"],
+    )
+    return fig
+
+
+def _lateralization(stats):
+    """Paired differences, not two overlapping distributions of absolute levels."""
+    fig = Figure(figsize=(7.1, 2.38))
+    fig.text(0.017, 0.90, "Lateralização   ·   S5 − S3", weight="bold", fontsize=10)
+    ax = fig.add_axes([0.167, 0.23, 0.39, 0.56])
+    records = [
+        stats[f"delta_L_{region}_{band}"] for region in REGIONS for band in BANDS
+    ]
+    _forest(
+        ax,
+        ["μ   C3/C4", "β   C3/C4", "μ   O1/O2", "β   O1/O2"],
+        [dict(r, primary=False) for r in records],
+        "Δ lateralização (dB)",
+    )
+    for x, label in [(1.13, "n"), (1.48, "Média [IC 95%]"), (1.94, "$p_H$")]:
+        ax.text(
+            x,
+            1.07,
+            label,
+            transform=ax.transAxes,
+            ha="center",
+            weight="bold",
+            fontsize=8,
+        )
+    for i, r in enumerate(records):
+        ci = (
+            "—"
+            if r["estimate"] is None
+            else f"{_num(r['estimate'])} [{_num(r['lo'])} a {_num(r['hi'])}]"
+        )
+        for x, t in [
+            (1.13, str(r["n"])),
+            (1.48, ci),
+            (1.94, _p(r["p_holm"]).removeprefix("= ")),
+        ]:
+            ax.text(
+                x,
+                i,
+                t,
+                transform=ax.get_yaxis_transform(),
+                ha="center",
+                va="center",
+                fontsize=8,
+            )
+    return fig
+
+
+def _geometry(rows, summary):
+    """Keep the same person in each column. The ordering uses post-hoc labels."""
+    fig = Figure(figsize=(7.6, 3))
+    data = np.array([(r["cos_right_left"], r["gain_pp"]) for r in rows], float)
+    valid_cosines = data[np.isfinite(data[:, 0]), 0]
+    data = data[np.isfinite(data).all(axis=1)]
+    data = data[np.argsort(data[:, 0], kind="stable")]
+    n = summary["n"]
+    _head(
+        fig,
+        0.02,
+        0.91,
+        "A",
+        "Contraste entre mãos",
+        f"S3 e S5   ·   {summary['positive']} de {n} cossenos positivos"
+        if n
+        else "S3 e S5   ·   sem contrastes válidos",
+    )
+    cosine_histogram(fig.add_axes([0.09, 0.255, 0.305, 0.505]), valid_cosines, summary)
+    text = "Mediana   —" if not n else f"Mediana   {_num(summary['median'])}"
+    if summary["lo"] is not None:
+        text += f"    ·    IC 95%  {_num(summary['lo'])} a {_num(summary['hi'])}"
+    fig.text(0.02, 0.027, text, fontsize=8)
+    _head(fig, 0.48, 0.91, "B", "Similaridade e ganho", "Uma coluna por participante")
+    ax = fig.add_axes([0.575, 0.51, 0.41, 0.25])
+    _axis_style(ax)
+    ax.axhline(0, color=GREY, lw=0.65)
+    ax.bar(
+        range(len(data)),
+        data[:, 0],
+        width=0.85,
+        color=np.where(data[:, 0] < 0, ORANGE, BLUE),
+    )
+    ax.set(
+        xlim=(-0.75, max(len(data) - 0.25, 0.75)),
+        ylim=(-1.04, 1.04),
+        xticks=[],
+        yticks=[-1, 0, 1],
+        ylabel="Cosseno",
+    )
+    ax.spines["bottom"].set_visible(False)
+    ax = fig.add_axes([0.575, 0.13, 0.41, 0.29])
+    _bars(ax, data[:, 1])
+    ax.set_xlabel("Participantes por cosseno crescente", labelpad=4)
+    return fig
+
+
+def group_figures(rows, tests, context, cosine, simulated):
+    by_name = {r["contrast"]: r for r in tests}
+    with rc_context(STYLE):
+        fig = _primary(rows, by_name, context)
+        files = export(fig, "figures/primary", simulated)
+        files.update(
+            export(_lateralization(by_name), "figures/lateralization", simulated)
+        )
+        files.update(export(_geometry(rows, cosine), "figures/geometry", simulated))
     return files
+
+
+def layout():
+    fig = Figure(figsize=(7.1, 2.95))
+    axes = fig.subplots(1, 3)
+    fig.subplots_adjust(left=0.085, right=0.983, top=0.84, bottom=0.18, wspace=0.57)
+    return fig, axes
 
 
 def trajectory(tables, pid, simulated):
     """Descriptive S3 axes, identical limits, no tests on overlapping windows."""
     with rc_context(STYLE):
         fig, axes = layout()
-        fig.subplots_adjust(top=0.84, wspace=0.57)
         points = tables["projection"]
         for ax, day, tag in zip(axes, DAYS, "AB"):
             ax.set_title(f"{tag}    S{day}", loc="left", fontsize=9, weight="bold")

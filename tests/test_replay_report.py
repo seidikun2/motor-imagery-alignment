@@ -63,10 +63,27 @@ class Inference(unittest.TestCase):
         )
         self.assertTrue(all(r["family_size"] == 4 for r in rows))
 
+    def test_cosine_summary_ignores_missing_and_keeps_zero(self):
+        r = replay_stats.cosine_summary([None, 0, np.nan, -1, 0.5, 1])
+        self.assertEqual((r["n"], r["positive"], r["negative"]), (4, 2, 1))
+        self.assertEqual(r["median"], 0.25)
+        self.assertLessEqual(r["lo"], r["median"])
+        self.assertGreaterEqual(r["hi"], r["median"])
+        self.assertEqual(r, replay_stats.cosine_summary([0, -1, 0.5, 1]))
+        self.assertIsNone(replay_stats.cosine_summary([None])["median"])
+        self.assertIsNone(replay_stats.cosine_summary([-1, 1])["lo"])
+
     def test_primary_indicators_are_not_duplicated_or_pooled(self):
-        data = {"visits": [], "physiology": [], "readout": [], "replay": []}
+        data = {
+            "visits": [],
+            "physiology": [],
+            "readout": [],
+            "replay": [],
+            "geometry": [],
+        }
         for i in range(4):
             pid = f"P{i}"
+            data["geometry"].append({"participant": pid, "cos_right_left": i / 4})
             for d in [3, 5]:
                 data["visits"].append(
                     {
@@ -100,6 +117,15 @@ class Inference(unittest.TestCase):
                         "fraction_reduced": 0.1 if omit else 0.99,
                     }
                 )
+            data["readout"].append(
+                {
+                    "participant": pid,
+                    "band": "beta",
+                    "roi": "central",
+                    "omit_four": 1,
+                    "fraction_reduced": -0.02,
+                }
+            )
             for cut in [1, 17, 33]:
                 data["replay"].append(
                     {
@@ -115,10 +141,21 @@ class Inference(unittest.TestCase):
         rows = replay_stats.indicators(data)
         self.assertEqual(len(rows), 4)
         self.assertEqual(rows[1]["delta_L_central_mu"], 2)
+        self.assertEqual(rows[1]["cos_right_left"], 0.25)
         stats = replay_stats.tests(rows)
         self.assertEqual([r["n"] for r in stats[:3]], [3, 4, 4])
         self.assertEqual([r["family_size"] for r in stats], [3] * 3 + [4] * 4)
         np.testing.assert_allclose([r["estimate"] for r in stats[:3]], [1, 10, 1])
+        comparisons = replay_stats.context(rows, stats)
+        self.assertEqual(len(comparisons), 8)
+        self.assertEqual(sum(r["primary"] for r in comparisons), 2)
+        for primary, plot in zip(stats[:2], comparisons[:2], strict=True):
+            for key in ["n", "estimate", "lo", "hi"]:
+                self.assertEqual(primary[key], plot[key])
+        self.assertEqual(comparisons[3]["estimate"], -2)
+        self.assertEqual(comparisons[5]["n"], 0)
+        self.assertIsNone(comparisons[5]["estimate"])
+        self.assertFalse(any("p" in r for r in comparisons))
 
 
 class Integration(unittest.TestCase):
@@ -172,14 +209,29 @@ class Integration(unittest.TestCase):
                 self.assertEqual(len(read_csv(archive, "replay.csv")), 18)
                 self.assertEqual(len(read_csv(archive, "readout.csv")), 8)
                 self.assertEqual(len(read_csv(archive, "projection.csv")), 28)
-                self.assertEqual(len(read_csv(archive, "indicators.csv")), 1)
+                (indicators,) = read_csv(archive, "indicators.csv")
+                (geometry,) = read_csv(archive, "geometry.csv")
+                self.assertEqual(geometry["participant"], "P001")
+                self.assertEqual(
+                    (geometry["source"], geometry["target"], geometry["first_trial"]),
+                    ("3", "5", "17"),
+                )
+                self.assertEqual(
+                    indicators["cos_right_left"], geometry["cos_right_left"]
+                )
+                self.assertTrue(-1 <= float(geometry["cos_right_left"]) <= 1)
+                (summary,) = read_csv(archive, "cosine_summary.csv")
+                self.assertEqual(summary["median"], geometry["cos_right_left"])
+                self.assertEqual(summary["lo"], "")
+                self.assertEqual(len(read_csv(archive, "context.csv")), 8)
+                self.assertEqual(len(read_csv(archive, "statistics.csv")), 7)
                 self.assertTrue(
                     all(r["p"] == "" for r in read_csv(archive, "statistics.csv"))
                 )
                 for name in archive.namelist():
                     self.assertNotIn("local_trials", name)
                     self.assertNotIn(bytes(str(root), "utf-8"), archive.read(name))
-                for stem in ["primary", "lateralization"]:
+                for stem in ["primary", "lateralization", "geometry"]:
                     for ext in ["pdf", "png", "svg"]:
                         self.assertGreater(
                             len(archive.read(f"figures/{stem}.{ext}")), 500

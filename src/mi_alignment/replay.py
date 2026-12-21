@@ -361,7 +361,16 @@ def score(preds, times, y, mode):
     return rows
 
 
-def readout(source, target):
+def contrast_cosine(source, source_labels, target, target_labels):
+    """Compare right-minus-left means in fixed S3 coordinates after calibration."""
+    result = study.contrast_cosines(
+        source, source_labels, target[K:], target_labels[K:], (1, 2)
+    )
+    value = result.get("cos_right_left")
+    return None if value is None else float(np.clip(value, -1.0, 1.0))
+
+
+def representation_diagnostics(source, target):
     """Post hoc diagnostic only, never used for decoding.
 
     Fit S3 -> test S5. Each marker is the right minus left electrode response
@@ -389,6 +398,7 @@ def readout(source, target):
     error = t - v @ cy
     mse_ref = np.mean(error**2, axis=0)
     out = []
+    cosine = None
     for omit in (True, False):
         ix = [i for i, c in enumerate(source.channels) if not omit or c not in leads]
         if len(ix) < 2:
@@ -402,6 +412,10 @@ def readout(source, target):
         pca, rank, _ = model.reduce_space(a)
         k = min(rank, 16)
         x, z = pca.transform(a)[:, :k], pca.transform(b)[:, :k]
+        # Reuse the full-sensor, unshifted PCA16 scores before residualization.
+        # The target labels enter only after the replay predictions are fixed.
+        if not omit:
+            cosine = contrast_cosine(x, source.labels, z, target.labels)
         cx = np.linalg.lstsq(u, x, rcond=None)[0]
         scaler = StandardScaler().fit(x - u @ cx)
         head = Ridge(alpha=len(x), fit_intercept=False).fit(
@@ -428,7 +442,7 @@ def readout(source, target):
                     ),
                 }
             )
-    return out
+    return out, cosine
 
 
 def states(s):
@@ -492,12 +506,23 @@ def participant(root, person):
         scores.extend(score(predictions, timings, target.labels, mode))
 
     # No label-dependent or whole-visit diagnostic is fed back to the replay.
+    readout, cosine = representation_diagnostics(source, target)
     phys = markers(source, 3) + markers(target, 5)
     it3, path3 = detail(source, 3)
     it5, path5 = detail(target, 5)
     return {
         "physiology": phys,
-        "readout": readout(source, target),
+        "readout": readout,
+        "geometry": [
+            {
+                "source": 3,
+                "target": 5,
+                "first_trial": K + 1,
+                "n_source": len(source.x),
+                "n_target": len(target.x) - K,
+                "cos_right_left": cosine,
+            }
+        ],
         "timecourse": path3 + path5,
         "replay": scores,
         "projection": projection(source, target),

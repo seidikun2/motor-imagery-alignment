@@ -22,7 +22,21 @@ class Checks(unittest.TestCase):
         cls.a, cls.b = p.demo(3), p.demo(5)
 
     def test_readout(self):
-        rows = p.readout(self.a, self.b)
+        rows, cosine = p.representation_diagnostics(self.a, self.b)
+        self.assertTrue(-1 <= cosine <= 1)
+        engine = p.Replay(self.a, "causal")
+
+        def contrast(session, skip):
+            cov = np.stack(
+                [p.matrix_at_decision(q, "causal") for q in session.x[skip:]]
+            )
+            features = engine.pca.transform(engine.transform(cov))[:, :16]
+            y = session.labels[skip:]
+            return features[y == 1].mean(axis=0) - features[y == 2].mean(axis=0)
+
+        a, b = contrast(self.a, 0), contrast(self.b, p.K)
+        expected = (a @ b) / (np.linalg.norm(a) * np.linalg.norm(b))
+        self.assertAlmostEqual(cosine, expected)
         self.assertEqual(len(rows), 8)
         self.assertEqual(sum(r["omit_four"] for r in rows), 4)
         for r in rows:
@@ -40,7 +54,7 @@ class Checks(unittest.TestCase):
             z[:, [0, 1, 6, 7]] *= 3
             return p.Session(z, s.labels, s.runs, s.channels, {})
 
-        more = p.readout(scaled(self.a), scaled(self.b))
+        more, _ = p.representation_diagnostics(scaled(self.a), scaled(self.b))
         np.testing.assert_allclose(
             [r["fraction_reduced"] for r in rows[:4]],
             [r["fraction_reduced"] for r in more[:4]],
@@ -81,6 +95,23 @@ class Checks(unittest.TestCase):
             else:
                 self.assertEqual(r["shifted"], 100.0)
                 self.assertEqual(r["delta_pp"], 0.0)
+
+    def test_cosine_uses_matched_axes_and_only_the_scored_suffix(self):
+        y = np.array([1, 2, 1, 2])
+        source = np.array([[2.0, 0.0], [0.0, 0.0], [2.0, 1.0], [0.0, 1.0]])
+        prefix = np.full((p.K, 2), 1e3)
+        labels = np.r_[np.ones(p.K), y]
+
+        def similarity(target):
+            return p.contrast_cosine(source, y, np.vstack([prefix, target]), labels)
+
+        self.assertAlmostEqual(similarity(3 * source + 17), 1.0)
+        self.assertAlmostEqual(similarity(-source), -1.0)
+        self.assertAlmostEqual(similarity(source[:, ::-1]), 0.0)
+        self.assertIsNone(similarity(np.ones_like(source)))
+        self.assertIsNone(
+            p.contrast_cosine(source, y, np.vstack([prefix, source[:3]]), labels[:-1])
+        )
 
     def test_graph(self):
         points, var = p.map_points(self.a, self.b)
