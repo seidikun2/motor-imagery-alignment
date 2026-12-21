@@ -2,7 +2,7 @@
 
 Does compact EEG retain left versus right hand information across days, and does supervised rotation improve decoding beyond marginal translation? This is a within-person development study with a calibrated user. It does not reproduce an earlier experiment.
 
-## Run v0.4.0
+## Run v0.5.0
 
 Install [uv](https://docs.astral.sh/uv/) and use Python 3.11–3.13 (tested on 3.12). From the repository root, install the locked environment and run the offline tests.
 
@@ -11,7 +11,19 @@ uv sync --locked
 uv run --locked python -m unittest discover -s tests -v
 ```
 
-### Stieger 2021 · individual trajectories
+### Stieger 2021 · longitudinal follow-up through S5
+
+Does a change in valid cursor accuracy from S3 to S5 accompany a change in within-session PCA16 balanced accuracy? Run the synthetic control and the local follow-up in one command.
+
+```sh
+uv run --locked python -m mi_alignment --simulate --longitudinal --stieger "/path/to/dados_stieger"
+```
+
+Open `results/stieger/longitudinal.zip` for the real study and `results/stieger/longitudinal-simulation.zip` for the software control. Start with the README inside the real ZIP. The [follow-up guide](docs/longitudinal.md) covers run-level cursor counts, timing, matched decoders and the S1–S3–S5 trajectories.
+
+Only this mode extends the Stieger reader to S5. At least one selected participant needs both S3 and S5 files. S1 provides baseline context. S2 and S4 are optional. S6 is unused and S7 onward remains reserved for validation. No previous ZIP or additional download is needed. The default destinations preserve the earlier reports.
+
+### Stieger 2021 · original individual trajectories through S4
 
 Do changes in recorded cursor performance accompany changes in within-session decoding, class separation or mu and beta lateralization? Run the synthetic software control and the local analysis together.
 

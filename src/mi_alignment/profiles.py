@@ -18,7 +18,7 @@ from .model import features
 from .report import csv_bytes, provenance, publish, read_csv
 from .study_report import estimate
 
-DAYS = (1, 2, 3, 4)
+DAYS = stieger.PROFILE_DAYS
 PAIRS = ((1, 3), (2, 4))
 PCA_METRICS = {4: "bacc_pca4_pct", 8: "bacc_pct", 16: "bacc_pca16_pct"}
 MULTICHANNEL = (*PCA_METRICS.values(), "bacc_full_pct", "separation", "block_cosine")
@@ -101,10 +101,11 @@ def measure(x, names, y, runs):
     return result
 
 
-def sessions(root, person, audit):
+def sessions(root, person, audit, *, longitudinal=False):
     """Keep every expected row, even if S1 or one of the middle sessions is absent."""
     pid = f"P{person:03}"
-    for day in DAYS:
+    days = stieger.LONGITUDINAL_DAYS if longitudinal else DAYS
+    for day in days:
         row = {"participant": pid, "session": day}
         try:
             if root is None:
@@ -112,7 +113,12 @@ def sessions(root, person, audit):
                 row["cursor_reason"] = "no_synthetic_behavior"
             else:
                 crops, names = stieger.read_crops(
-                    root, person, day, audit=audit, with_cursor=True
+                    root,
+                    person,
+                    day,
+                    audit=audit,
+                    with_cursor=True,
+                    longitudinal=longitudinal,
                 )
                 row["central_interpolated"] = bool(
                     {"C3", "C4"}.intersection(audit[-1]["interpolated"])
@@ -127,16 +133,16 @@ def sessions(root, person, audit):
         yield row
 
 
-def series(rows):
+def series(rows, *, allowed_days=DAYS, metrics=METRICS):
     """Group measurements by participant and metric. Preserve the native session IDs."""
     data = defaultdict(dict)
     for r in rows:
         pid, day = r["participant"], int(r["session"])
-        if day not in DAYS or day in data[pid]:
+        if day not in allowed_days or day in data[pid]:
             raise ValueError("Unexpected or duplicate profile session")
         data[pid][day] = r
     for pid, days in sorted(data.items()):
-        for metric in METRICS:
+        for metric in metrics:
             available = [d for d in sorted(days) if days[d].get(metric, "") != ""]
             values = {d: float(days[d][metric]) for d in available}
             if (
@@ -175,10 +181,31 @@ def spearman(x, y):
         return (a * b).sum(-1) / np.sqrt((a * a).sum(-1) * (b * b).sum(-1))
 
 
-def summarize(grouped):
+def association(x, y):
+    """Participant-level Spearman association with a paired bootstrap."""
+    row = {"participants": len(x)}
+    if len(x) >= 3 and np.ptp(x) and np.ptp(y):
+        row["rho"] = float(spearman(x, y))
+        idx = np.random.default_rng(SEED).integers(len(x), size=(2000, len(x)))
+        draws = spearman(x[idx], y[idx])
+        row["valid_draws"] = int(np.isfinite(draws).sum())
+        if row["valid_draws"] >= 1800:
+            row["ci_low"], row["ci_high"] = np.nanpercentile(draws, [2.5, 97.5])
+    return row
+
+
+COMPARISONS = (
+    ("cursor_pct", ("separation", "mu_lateral", "beta_lateral", "bacc_pct")),
+    ("bacc_pct", ("separation", "mu_lateral", "beta_lateral")),
+    ("late_cursor_pct", ("early_mu_lateral", "early_beta_lateral")),
+    ("bacc_pct", ("early_mu_lateral", "early_beta_lateral")),
+)
+
+
+def summarize(grouped, *, pairs=PAIRS, metrics=METRICS, comparisons=COMPARISONS):
     changes, associations = [], []
-    for first, last in PAIRS:
-        delta = {k: {} for k in METRICS}
+    for first, last in pairs:
+        delta = {k: {} for k in metrics}
         for pid, metric, s, _ in grouped:
             if first in s and last in s:
                 delta[metric][pid] = s[last] - s[first]
@@ -191,12 +218,7 @@ def summarize(grouped):
                     increased=sum(x > 0 for x in vals.values()),
                 )
             changes.append(row)
-        for outcome, predictors in (
-            ("cursor_pct", ("separation", "mu_lateral", "beta_lateral", "bacc_pct")),
-            ("bacc_pct", ("separation", "mu_lateral", "beta_lateral")),
-            ("late_cursor_pct", ("early_mu_lateral", "early_beta_lateral")),
-            ("bacc_pct", ("early_mu_lateral", "early_beta_lateral")),
-        ):
+        for outcome, predictors in comparisons:
             for predictor in predictors:
                 ids = sorted(delta[outcome].keys() & delta[predictor].keys())
                 x, y = (
@@ -207,33 +229,24 @@ def summarize(grouped):
                     "pair": pair,
                     "outcome_change": outcome,
                     "metric_change": predictor,
-                    "participants": len(ids),
+                    **association(x, y),
                 }
-                if len(ids) >= 3 and np.ptp(x) and np.ptp(y):
-                    row["rho"] = spearman(x, y)
-                    idx = np.random.default_rng(SEED).integers(
-                        len(ids), size=(2000, len(ids))
-                    )
-                    draws = spearman(x[idx], y[idx])
-                    row["valid_draws"] = np.isfinite(draws).sum()
-                    if row["valid_draws"] >= 1800:
-                        row["ci_low"], row["ci_high"] = np.nanpercentile(
-                            draws, [2.5, 97.5]
-                        )
                 associations.append(row)
     return changes, associations
 
 
-def overview(grouped, title):
+def overview(
+    grouped, title, *, days=DAYS, decoder="bacc_pct", label="Within-day BACC (%)"
+):
     fig = Figure(figsize=(12, 6), layout="constrained")
     fig.suptitle(f"{title}  |  Within-person observations • one line per participant")
     axes = fig.subplots(2, 3).ravel()
-    for ax, k, label in zip(
+    for ax, k, heading in zip(
         axes,
-        METRICS[:6],
+        (METRICS[0], decoder, *METRICS[2:6]),
         (
             "Cursor result (%)",
-            "Within-day BACC (%)",
+            label,
             "Cross-block separation",
             "Mu lateralization",
             "Beta lateralization",
@@ -244,8 +257,8 @@ def overview(grouped, title):
         traces = [s for _, metric, s, _ in grouped if metric == k and s]
         for s in traces:
             ax.plot(
-                DAYS,
-                [s.get(day, np.nan) for day in DAYS],
+                days,
+                [s.get(day, np.nan) for day in days],
                 "o-",
                 ms=3,
                 lw=1,
@@ -254,8 +267,8 @@ def overview(grouped, title):
             )
         if not traces:
             ax.text(0.5, 0.5, "Unavailable", ha="center", transform=ax.transAxes)
-        ax.set(title=label, xticks=DAYS, xlim=(0.8, 4.2))
-        ax.set_xticklabels([f"S{d}" for d in DAYS])
+        ax.set(title=heading, xticks=days, xlim=(days[0] - 0.2, days[-1] + 0.2))
+        ax.set_xticklabels([f"S{d}" for d in days])
         ax.spines[["top", "right"]].set_visible(False)
     stream = io.BytesIO()
     fig.savefig(stream, format="png", dpi=140)
@@ -310,6 +323,43 @@ def verify(path):
         return changes
 
 
+def profile_manifest(title, n, days, simulated, audit, changes, start):
+    return dict(
+        dataset=title,
+        planned=n,
+        sessions=days,
+        reserved=list(range(max(days) + 1, 12)),
+        **provenance(),
+        session_audit=audit,
+        changes=changes,
+        seed=SEED,
+        bootstrap=2000,
+        versions={
+            lib: version(lib)
+            for lib in (
+                "mi-alignment",
+                "numpy",
+                "scipy",
+                "scikit-learn",
+                "pyriemann",
+                "mne",
+            )
+        },
+        pipeline="LR only, 0.5 to 2 s cue, 5-35 Hz, 200 Hz, OAS, early-fit tangent, z-score, PCA8 and logistic regression C=1. Sensitivity with PCA4, PCA16 and full tangent.",
+        geometry="Inner product and cosine of early and late mean log-covariance contrasts (right minus left), full matrices",
+        physiology="Right minus left of C4 minus C3 ln power, mu [8,13), beta [13,30) Hz",
+        behavior="No outcomes generated"
+        if simulated
+        else "Mean of six run-level valid binary result percentages before EEG exclusions. Local coding unverified.",
+        provenance="Synthetic rhythm control"
+        if simulated
+        else "Local MAT, Stieger et al. 10.1038/s41597-021-00883-1, Figshare version unverified",
+        interpretation="Offline development. No session substitution or imposed clusters.",
+        elapsed_seconds=round(time.monotonic() - start, 2),
+        zip_bytes=0,
+    )
+
+
 def profile(path, root, n, overwrite):
     title = "SIMULATION" if root is None else "Stieger2021 LR"
     start = time.monotonic()
@@ -328,40 +378,7 @@ def profile(path, root, n, overwrite):
             "associations.csv": csv_bytes(associations),
             "overview.png": overview(grouped, title),
         }
-        manifest = dict(
-            dataset=title,
-            planned=n,
-            sessions=DAYS,
-            reserved=list(range(5, 12)),
-            **provenance(),
-            session_audit=audit,
-            changes=changes,
-            seed=SEED,
-            bootstrap=2000,
-            versions={
-                lib: version(lib)
-                for lib in (
-                    "mi-alignment",
-                    "numpy",
-                    "scipy",
-                    "scikit-learn",
-                    "pyriemann",
-                    "mne",
-                )
-            },
-            pipeline="LR only, 0.5 to 2 s cue, 5-35 Hz, 200 Hz, OAS, early-fit tangent, z-score, PCA8 and logistic regression C=1. Sensitivity with PCA4, PCA16 and full tangent.",
-            geometry="Inner product and cosine of early and late mean log-covariance contrasts (right minus left), full matrices",
-            physiology="Right minus left of C4 minus C3 ln power, mu [8,13), beta [13,30) Hz",
-            behavior="No outcomes generated"
-            if root is None
-            else "Mean of six run-level valid binary result percentages before EEG exclusions. Local coding unverified.",
-            provenance="Synthetic rhythm control"
-            if root is None
-            else "Local MAT, Stieger et al. 10.1038/s41597-021-00883-1, Figshare version unverified",
-            interpretation="Offline development. No session substitution or imposed clusters.",
-            elapsed_seconds=round(time.monotonic() - start, 2),
-            zip_bytes=0,
-        )
+        manifest = profile_manifest(title, n, DAYS, root is None, audit, changes, start)
         publish(path, files, manifest, overwrite, verify)
     print(f"{title} {path}  {manifest['elapsed_seconds']} s")
     if not any("bacc_pct" in r for r in rows):

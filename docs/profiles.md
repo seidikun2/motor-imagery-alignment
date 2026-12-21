@@ -1,5 +1,7 @@
 # Stieger 2021 · individual trajectories
 
+This page describes the original `--profiles` analysis through S4. The separate [longitudinal follow-up](longitudinal.md) opens S5 only when explicitly selected.
+
 Does better cursor control accompany more reproducible left–right EEG differences? Can EEG change while performance stays near its previous level? A person can also become easier for a decoder trained in session 1 to recognize without a corresponding improvement in control. Measure these outcomes separately.
 
 ## Run and inspect

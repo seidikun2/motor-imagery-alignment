@@ -134,6 +134,11 @@ def main(argv=None):
     )
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument(
+        "--longitudinal",
+        action="store_true",
+        help="Follow horizontal EEG and cursor control through S5, comparing S3 to S5 (Stieger or synthetic).",
+    )
+    mode.add_argument(
         "--profiles",
         action="store_true",
         help="Profile within-session horizontal EEG and cursor outcomes across S1–4 (Stieger or synthetic).",
@@ -149,6 +154,8 @@ def main(argv=None):
     root = args.stieger if use_stieger else args.data
     if not args.simulate and root is None:
         parser.error("Choose --simulate, --data, or --stieger.")
+    if args.longitudinal and args.data is not None:
+        parser.error("--longitudinal supports Stieger or synthetic data only.")
     if args.profiles and args.data is not None:
         parser.error("--profiles supports Stieger or synthetic data only.")
     if args.investigate and args.data is not None:
@@ -159,7 +166,18 @@ def main(argv=None):
     n = args.limit or maximum
     if root is not None and not root.is_dir():
         parser.error("Dataset directory not found. Check the path and drive mount.")
-    if use_stieger:
+    if use_stieger and args.longitudinal:
+        if not any(
+            all(
+                stieger.session_path(root, p, d, longitudinal=True).is_file()
+                for d in (3, 5)
+            )
+            for p in range(1, n + 1)
+        ):
+            parser.error(
+                "No participant with both S3 and S5 MAT files among the selected IDs."
+            )
+    elif use_stieger:
         days = (1, 2, 3, 4) if args.profiles else (1,)
         if not any(
             stieger.session_path(root, p, d).is_file()
@@ -182,6 +200,8 @@ def main(argv=None):
         filename = "investigation.zip" if args.investigate else "report.zip"
         if args.profiles:
             filename = "profiles.zip"
+        elif args.longitudinal:
+            filename = "longitudinal.zip"
         args.output = (
             Path("results") / ("stieger" if use_stieger else "alignment") / filename
         )
@@ -204,7 +224,11 @@ def main(argv=None):
         if path.is_dir() or (path.exists() and not args.overwrite):
             parser.error(f"{path} exists. Choose another --output or use --overwrite.")
     for path, data, n in jobs:
-        if args.profiles:
+        if args.longitudinal:
+            from .longitudinal import run_longitudinal
+
+            run_longitudinal(path, data, n, args.overwrite)
+        elif args.profiles:
             from .profiles import profile
 
             profile(path, data, n, args.overwrite)

@@ -22,10 +22,12 @@ ZERO = 2 * NATIVE_HZ
 CROP = slice(ZERO + 500, ZERO + 2000)
 FILTER = butter(4, [5, 35], fs=NATIVE_HZ, btype="bandpass", output="sos")
 MONTAGE = "colin27_1005"
+PROFILE_DAYS = (1, 2, 3, 4)
+LONGITUDINAL_DAYS = (*PROFILE_DAYS, 5)
 
 
-def session_path(root, person, day):
-    if day not in (1, 2, 3, 4):
+def session_path(root, person, day, *, longitudinal=False):
+    if day not in (LONGITUDINAL_DAYS if longitudinal else PROFILE_DAYS):
         raise ValueError("Outside development sessions")
     return Path(root) / f"S{person}_Session_{day}.mat"
 
@@ -196,10 +198,56 @@ def filter_epochs(x, sos=FILTER):
     return resample_poly(filtered, 1, NATIVE_HZ // OUTPUT_HZ, axis=-1)
 
 
-def cursor_summary(trials):
-    """Summarize LR outcomes before EEG rejection. Never guess missing outcomes."""
+def _behavior_run(number, trials):
+    """Count horizontal outcomes before EEG exclusions, keeping missingness explicit."""
+    counts = Counter()
+    durations = {"hit": [], "error": [], "missing": []}
+    for trial in trials:
+        try:
+            value = optional_scalar(trial, "result")
+        except (ValueError, TypeError, OverflowError):
+            counts["invalid"] += 1
+            continue
+        if np.isnan(value):
+            kind = "missing"
+            raw = np.asarray(getattr(trial, "result", []))
+            counts["empty" if not raw.size else "nan"] += 1
+        elif value in (0, 1):
+            kind = "hit" if value == 1 else "error"
+        else:
+            counts["invalid"] += 1
+            continue
+        counts[kind] += 1
+        try:
+            seconds = optional_scalar(trial, "triallength")
+        except (ValueError, TypeError, OverflowError):
+            continue
+        if np.isfinite(seconds) and seconds >= 0:
+            durations[kind].append(seconds)
+    valid = counts["hit"] + counts["error"]
+    row = {
+        "run": number,
+        "trials": len(trials),
+        "hits": counts["hit"],
+        "errors": counts["error"],
+        "valid": valid,
+        "missing": counts["missing"],
+        "empty_or_absent": counts["empty"],
+        "nan": counts["nan"],
+        "invalid": counts["invalid"],
+    }
+    if valid and not counts["invalid"]:
+        row["cursor_pct"] = 100 * (counts["hit"] / valid)
+    for kind, values in durations.items():
+        row[f"{kind}_timed"] = len(values)
+        if values:
+            row[f"{kind}_mean_s"] = float(np.mean(values))
+    return row
+
+
+def cursor_summary(trials, *, runs=None):
+    """Optionally retain aggregate run counts and timing in longitudinal reports."""
     by_run = {}
-    missing = invalid = 0
     previous = None
     reversal = False
     for trial in np.atleast_1d(trials).ravel(order="F"):
@@ -211,43 +259,52 @@ def cursor_summary(trials):
         if previous is not None and run < previous:
             reversal = True
         previous = run
-        values = by_run.setdefault(int(run), [])
-        try:
-            value = optional_scalar(trial, "result")
-        except (ValueError, TypeError):
-            invalid += 1
-            continue
-        if np.isnan(value):
-            missing += 1
-        elif value in (0, 1):
-            values.append(value)
-        else:
-            invalid += 1
+        by_run.setdefault(int(run), []).append(trial)
+    rows = [_behavior_run(number, block) for number, block in by_run.items()]
     info = {
-        "cursor_valid": sum(map(len, by_run.values())),
-        "cursor_missing": missing,
-        "cursor_invalid": invalid,
+        f"cursor_{key}": sum(r[key] for r in rows)
+        for key in ("valid", "missing", "invalid")
     }
-    if invalid:
+    if runs is not None:
+        runs.extend(rows)
+    if info["cursor_invalid"]:
         info["cursor_reason"] = "unknown_result_codes"
-    elif len(by_run) != 6 or reversal:
+    elif len(rows) != 6 or reversal:
         info["cursor_reason"] = "need_six_ordered_runs"
-    elif any(not v for v in by_run.values()):
-        info["cursor_reason"] = "run_without_valid_result"
     else:
-        scores = [100 * np.mean(v) for v in by_run.values()]
+        if runs is not None:
+            total = sum(r["trials"] for r in rows)
+            hits = sum(r["hits"] for r in rows)
+            info.update(
+                cursor_trials=total,
+                cursor_hits=hits,
+                cursor_errors=info["cursor_valid"] - hits,
+                coverage_pct=100 * info["cursor_valid"] / total,
+                hits_all_pct=100 * hits / total,
+            )
+        if any(not r["valid"] for r in rows):
+            info["cursor_reason"] = "run_without_valid_result"
+            return info
+        scores = [r["cursor_pct"] for r in rows]
         info.update(
             cursor_pct=float(np.mean(scores)),
             late_cursor_pct=float(np.mean(scores[3:])),
         )
+        if runs is not None:
+            info.update(
+                early_cursor_pct=float(np.mean(scores[:3])),
+                run_sd_pp=float(np.std(scores, ddof=1)),
+            )
     return info
 
 
-def read_crops(root, person, day, *, audit, tasks=(1,), with_cursor=False):
+def read_crops(
+    root, person, day, *, audit, tasks=(1,), with_cursor=False, longitudinal=False
+):
     """Read one session into microvolts, with aggregate diagnostics only."""
     import mne
 
-    path = session_path(root, person, day)
+    path = session_path(root, person, day, longitudinal=longitudinal)
     record = {"participant": f"P{person:03}", "session": day}
     audit.append(record)
     if not path.is_file():
@@ -274,7 +331,8 @@ def read_crops(root, person, day, *, audit, tasks=(1,), with_cursor=False):
         raise Unavailable(record["error"]) from exc
     try:
         if with_cursor:
-            record["cursor"] = cursor_summary(bci.TrialData)
+            runs = record.setdefault("cursor_runs", []) if longitudinal else None
+            record["cursor"] = cursor_summary(bci.TrialData, runs=runs)
         montage = mne.channels.make_standard_montage(MONTAGE)
         n_channels, names, picks, bads = channels(bci.chaninfo, montage)
         record.update(
