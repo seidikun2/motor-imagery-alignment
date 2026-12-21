@@ -258,12 +258,19 @@ def detail(s, day):
     return trials, path
 
 
+def causal_window(prefix, sos=SOS):
+    """Single forward pass up to the decision. Start fresh on every trial."""
+    if prefix.ndim != 2 or prefix.shape[1] != END:
+        raise ValueError("unexpected decision prefix")
+    return sosfilt(sos, prefix, axis=-1)[:, 2500:4000:5]
+
+
 def matrix_at_decision(prefix, mode):
     """One trial and no state. In both modes only [-2,+2) is visible."""
     if prefix.ndim != 2 or prefix.shape[1] != END:
         raise ValueError("unexpected decision prefix")
     if mode == "causal":
-        v = sosfilt(SOS, prefix, axis=-1)[:, 2500:4000:5]
+        v = causal_window(prefix)
     elif mode == "closed":
         # The existing zero-phase filter is only used on a fully observed crop.
         v = st.filter_epochs(prefix[:, 2500:4000])

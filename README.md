@@ -2,7 +2,7 @@
 
 Does compact EEG retain left versus right hand information across days, and does supervised rotation improve decoding beyond marginal translation? This is a within-person development study with a calibrated user. It does not reproduce an earlier experiment.
 
-## Run v0.7.1
+## Run v0.8.0
 
 Install [uv](https://docs.astral.sh/uv/) and use Python 3.11–3.13 (tested on 3.12). From the repository root, install the locked environment and run the offline tests.
 
@@ -11,7 +11,17 @@ uv sync --locked
 uv run --locked python -m unittest discover -s tests -v
 ```
 
-### Stieger 2021 · S3 and S5 only
+### Stieger 2021 · forecast, physiology and calibration mechanisms
+
+To run all three follow-up questions on Linux, use the following command from the project root. It runs the six-person synthetic control first, then every available S3/S5 pair. The study does not read any other sessions. S7 onward remains reserved for validation.
+
+```sh
+bash scripts/overnight.sh --mechanisms "/path/to/dados_stieger"
+```
+
+Start with `README.md` and `figures/primary.pdf` in `results/stieger/mechanisms.zip`. The simulation goes to `mechanisms-simulation.zip`. The earlier reports stay in place. Leave the drive mounted and repeat the command to resume after interruption. The [mechanisms protocol](docs/mechanisms.md) defines the S3-only forecast, twenty feature sets, matched calibration comparisons and statistical families.
+
+### Stieger 2021 · initial S3/S5 replay
 
 For the full pre-feedback replay, ERD/ERS and latent trajectories, run the following command on Linux. It processes all available S3/S5 pairs, even without S1, and never requests other sessions. S7 onward remains reserved.
 

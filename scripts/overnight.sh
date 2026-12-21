@@ -3,12 +3,12 @@
 set -euo pipefail
 
 mode=overnight
-if [[ ${1:-} == --s3-s5 ]]; then
-    mode=s3-s5
+if [[ ${1:-} == --s3-s5 || ${1:-} == --mechanisms ]]; then
+    mode=${1#--}
     shift
 fi
 if [[ $# != 1 || ! -d "$1" ]]; then
-    echo 'Usage: bash scripts/overnight.sh [--s3-s5] "/path/to/dados_stieger"' >&2
+    echo 'Usage: bash scripts/overnight.sh [--s3-s5|--mechanisms] "/path/to/dados_stieger"' >&2
     exit 2
 fi
 root=$(cd -- "$1" && pwd -P)

@@ -6,6 +6,7 @@ import time
 import zipfile
 import zlib
 from collections import defaultdict
+from functools import partial
 
 import numpy as np
 from scipy.io.matlab import MatReadError
@@ -85,11 +86,11 @@ O protocolo e as exclusões estão em docs/s3-s5.md.
 """.encode()
 
 
-def verify(path):
+def verify(path, *, mode="s3-s5"):
     with zipfile.ZipFile(path) as archive:
         manifest = json.loads(archive.read("manifest.json"))
         if (
-            manifest["mode"] != "s3-s5"
+            manifest["mode"] != mode
             or manifest["sessions"] != list(replay.DAYS)
             or manifest["zip_bytes"] != path.stat().st_size
         ):
@@ -102,7 +103,11 @@ def verify(path):
         expected = {(p, d) for p in manifest["participants"] for d in replay.DAYS}
         if pairs != expected or len(pairs) != len(visits):
             raise ValueError("Incomplete S3/S5 pairing.")
-        if len(read_csv(archive, "statistics.csv")) != 7:
+        if mode == "mechanisms":
+            from .mechanism_report import validate_tables
+
+            validate_tables(archive, manifest)
+        elif len(read_csv(archive, "statistics.csv")) != 7:
             raise ValueError("Missing tests.")
     return manifest
 
@@ -147,28 +152,40 @@ def _summarize(tables, simulated):
     return files
 
 
-def run_replay(path, root, n, overwrite):
+def run_replay(path, root, n, overwrite, *, mode="s3-s5"):
+    if mode == "mechanisms":
+        from . import mechanism_report, mechanisms
+
+        compute = mechanisms.participant
+        summarize = mechanism_report.summarize
+    elif mode == "s3-s5":
+        compute, summarize = replay.participant, _summarize
+    else:
+        raise ValueError("unknown paired study")
+    validate = partial(verify, mode=mode)
     simulated = root is None
     title = "SIMULATION" if simulated else "Stieger LR"
     start = time.monotonic()
     info = provenance()
     software = checkpoints.software_hash(info["code_sha256"])
 
+    software_key = [mode, software] if mode == "mechanisms" else software
+
     def inputs():
         ids, missing = _available(root, n)
         tokens = {
-            i: checkpoints.fingerprint(root, i, software, replay.DAYS) for i in ids
+            i: checkpoints.fingerprint(root, i, software_key, replay.DAYS) for i in ids
         }
         return tokens, missing
 
     tokens, missing = inputs()
     if not tokens:
         raise SystemExit("No S3/S5 pairs.")
-    signature = checkpoints.digest(["s3-s5", tokens, missing])
+    signature = checkpoints.digest([mode, tokens, missing])
     retry = path.exists() and not overwrite
     if retry:
         try:
-            meta = verify(path)
+            meta = validate(path)
         except (KeyError, ValueError, OSError, zipfile.BadZipFile) as exc:
             raise SystemExit(f"Cannot verify {path}. Choose a new --output.") from exc
         if meta.get("signature") != signature:
@@ -184,7 +201,7 @@ def run_replay(path, root, n, overwrite):
     ):
         raise SystemExit("Use a local checkpoint directory outside the dataset.")
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
-    local = folder / signature[:16]
+    local = folder / signature[:16] if mode == "s3-s5" else folder
     if local.is_symlink():
         raise SystemExit("Choose a local output directory.")
     local.mkdir(mode=0o700, exist_ok=True)
@@ -199,9 +216,7 @@ def run_replay(path, root, n, overwrite):
                 flush=True,
             )
             try:
-                rows = checkpoints.part(
-                    folder, root, person, token, overwrite, replay.participant
-                )
+                rows = checkpoints.part(folder, root, person, token, overwrite, compute)
             except (
                 ValueError,
                 TypeError,
@@ -219,12 +234,13 @@ def run_replay(path, root, n, overwrite):
                 print(f"{pid} · {type(error).__name__} · {error}", flush=True)
                 continue
             # One local file per participant. No raw EEG or trial rows in the ZIP.
-            (local / f"{pid}_local_trials.csv").write_bytes(
-                csv_bytes(rows.pop("local_trials"))
-            )
-            (local / f"{pid}.pdf").write_bytes(
-                replay_figures.trajectory(rows, pid, simulated)
-            )
+            if mode == "s3-s5":
+                (local / f"{pid}_local_trials.csv").write_bytes(
+                    csv_bytes(rows.pop("local_trials"))
+                )
+                (local / f"{pid}.pdf").write_bytes(
+                    replay_figures.trajectory(rows, pid, simulated)
+                )
             for key, records in rows.items():
                 tables[key].extend(dict(participant=pid, **r) for r in records)
             completed.append(pid)
@@ -237,9 +253,9 @@ def run_replay(path, root, n, overwrite):
                 "S3/S5 files changed during the run. Repeat with stable inputs."
             )
         print(f"{title} · participant tests and figures", flush=True)
-        files = _summarize(tables, simulated)
+        files = summarize(tables, simulated)
     manifest = {
-        "mode": "s3-s5",
+        "mode": mode,
         "simulated": simulated,
         "eligible_pairs": len(tokens),
         "sessions": replay.DAYS,
@@ -276,7 +292,9 @@ def run_replay(path, root, n, overwrite):
             name: hashlib.sha256(blob).hexdigest() for name, blob in files.items()
         },
     }
-    publish(path, files, manifest, overwrite or retry, verify)
+    if mode == "mechanisms":
+        manifest.update(mechanism_report.protocol())
+    publish(path, files, manifest, overwrite or retry, validate)
     print(f"{title} · {len(completed)}/{len(tokens)} · {path} · {local}", flush=True)
     if failures:
         raise SystemExit(f"Partial S3/S5 report. Check failures in {path} and rerun.")

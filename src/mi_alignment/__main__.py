@@ -134,6 +134,11 @@ def main(argv=None):
     )
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument(
+        "--mechanisms",
+        action="store_true",
+        help="S3-only forecast, physiological controls and alignment mechanisms on S5.",
+    )
+    mode.add_argument(
         "--s3-s5",
         action="store_true",
         help="Stieger S3 and S5 only: ERD/ERS, trajectories and pre-feedback replay.",
@@ -164,6 +169,9 @@ def main(argv=None):
     root = args.stieger if use_stieger else args.data
     if not args.simulate and root is None:
         parser.error("Choose --simulate, --data, or --stieger.")
+    paired = args.s3_s5 or args.mechanisms
+    if args.mechanisms and args.data is not None:
+        parser.error("--mechanisms supports Stieger or synthetic data only.")
     if args.s3_s5 and args.data is not None:
         parser.error("--s3-s5 supports Stieger or synthetic data only.")
     if args.overnight and args.data is not None:
@@ -180,7 +188,7 @@ def main(argv=None):
     n = args.limit or maximum
     if root is not None and not root.is_dir():
         parser.error("Dataset directory not found. Check the path and drive mount.")
-    if use_stieger and (args.longitudinal or args.overnight or args.s3_s5):
+    if use_stieger and (args.longitudinal or args.overnight or paired):
         if not any(
             all(
                 stieger.session_path(root, p, d, longitudinal=True).is_file()
@@ -212,8 +220,8 @@ def main(argv=None):
             parser.error(str(exc))
     if args.output is None:
         filename = "investigation.zip" if args.investigate else "report.zip"
-        if args.s3_s5:
-            filename = "s3-s5.zip"
+        if paired:
+            filename = "mechanisms.zip" if args.mechanisms else "s3-s5.zip"
         elif args.profiles:
             filename = "profiles.zip"
         elif args.overnight:
@@ -240,14 +248,17 @@ def main(argv=None):
         if root is not None and path.resolve().is_relative_to(root.resolve()):
             parser.error("Keep output outside the dataset")
         if path.is_dir() or (
-            path.exists() and not args.overwrite and not (args.overnight or args.s3_s5)
+            path.exists() and not args.overwrite and not (args.overnight or paired)
         ):
             parser.error(f"{path} exists. Choose another --output or use --overwrite.")
     for path, data, n in jobs:
-        if args.s3_s5:
+        if paired:
             from .replay_report import run_replay
 
-            run_replay(path, data, n, args.overwrite)
+            if args.mechanisms:
+                run_replay(path, data, n, args.overwrite, mode="mechanisms")
+            else:
+                run_replay(path, data, n, args.overwrite)
         elif args.overnight:
             from .overnight import run_overnight
 
