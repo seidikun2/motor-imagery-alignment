@@ -48,10 +48,18 @@ def load_session(root, person, day):
     """Truncate raw signals before deriving any signal-based decision.
     Trial selection uses the task code, never success, result time or artifact flag.
     """
-    import mne
-
     if day not in DAYS:
         raise ValueError("only sessions 3 and 5")
+    return load_contexts(root, person, day, cursor=True)["LR"]
+
+
+def load_contexts(root, person, day, *, include_2d=False, cursor=False):
+    """Read each MAT once. Keep all four 2D targets until after prediction."""
+    import mne
+
+    if day not in st.LONGITUDINAL_DAYS:
+        raise ValueError("outside development")
+    tasks = (1, 3) if include_2d else (1,)
     f = st.session_path(root, person, day, longitudinal=True)
     b = loadmat(f, variable_names=["BCI"], squeeze_me=True, struct_as_record=False)[
         "BCI"
@@ -70,11 +78,8 @@ def load_session(root, person, day):
     if not {"C3", "C4", "O1", "O2"} <= set(names):
         raise ValueError("C3/C4 and O1/O2 required")
     idx = [labs.index(k) for k in names]
-    x = []
-    y = []
-    blocks = []
-    total = 0
-    invalid = 0
+    data = {t: [] for t in tasks}
+    recorded = {t: 0 for t in tasks}
 
     def flat(v):
         return np.atleast_1d(v).ravel(order="F")
@@ -82,40 +87,51 @@ def load_session(root, person, day):
     for t, arr, times in zip(
         flat(b.TrialData), flat(b.data), flat(b.time), strict=True
     ):
-        if st.optional_scalar(t, "tasknumber") != 1:
+        task = st.optional_scalar(t, "tasknumber")
+        if task not in tasks:
             continue
-        total += 1
+        recorded[task] += 1
         if arr.ndim != 2 or len(arr) != len(labs):
             raise ValueError("unexpected trial shape")
         if arr.shape[1] < END or times.size < END:
-            invalid += 1
             continue
         st.time_unit(times.ravel()[:END])
         raw = np.asarray(arr[idx, :END], dtype=np.float64)
         if not np.all(np.isfinite(raw)) or np.any(np.ptp(raw, axis=1) == 0):
-            invalid += 1
             continue
         # Evaluation metadata are separate. No target, run, ID or outcome reaches predict().
         label = st.optional_scalar(t, "targetnumber")
         number = st.optional_scalar(t, "runnumber")
-        if label not in (1, 2) or not number.is_integer():
+        if label not in st.CLASSES[st.TASKS[task]] or not number.is_integer():
             raise ValueError("invalid evaluation labels/run IDs")
-        x.append(raw)
-        y.append(int(label))
-        blocks.append(int(number))
-    if not x:
+        data[task].append((raw, int(label), int(number)))
+    if not data[1]:
         raise ValueError("no eligible pre-feedback trials")
-    info = {"recorded": total, "retained": len(x), "invalid_prefix": invalid}
-    # This behavioral summary never feeds model fitting, recording selection or replay.
-    rr = st.cursor_summary(b.TrialData, runs=[])
-    info["cursor_reason"] = rr.get("cursor_reason")
-    info.update(
-        {
-            k: rr.get(k)
-            for k in ("cursor_pct", "late_cursor_pct", "coverage_pct", "hits_all_pct")
-        }
-    )
-    return Session(np.asarray(x), np.asarray(y), np.asarray(blocks), names, info)
+    result = {}
+    for task, records in data.items():
+        if not records:
+            continue
+        x, y, blocks = zip(*records, strict=True)
+        total = recorded[task]
+        info = {"recorded": total, "retained": len(x), "invalid_prefix": total - len(x)}
+        if cursor and task == 1:
+            rr = st.cursor_summary(b.TrialData, runs=[])
+            info["cursor_reason"] = rr.get("cursor_reason")
+            info.update(
+                {
+                    k: rr.get(k)
+                    for k in (
+                        "cursor_pct",
+                        "late_cursor_pct",
+                        "coverage_pct",
+                        "hits_all_pct",
+                    )
+                }
+            )
+        result[st.TASKS[task]] = Session(
+            np.asarray(x), np.asarray(y), np.asarray(blocks), names, info
+        )
+    return result
 
 
 def demo(day, person=1):

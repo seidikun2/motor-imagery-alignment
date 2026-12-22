@@ -1,8 +1,8 @@
 # motor-imagery-alignment
 
-Does compact EEG retain left versus right hand information across days, and does supervised rotation improve decoding beyond marginal translation? This is a within-person development study with a calibrated user. It does not reproduce an earlier experiment.
+Can EEG distinguish imagined left and right hand movements across days, people and tasks? The studies compare individual and shared representations under explicit calibration budgets.
 
-## Run v0.8.0
+## Run v0.9.0
 
 Install [uv](https://docs.astral.sh/uv/) and use Python 3.11–3.13 (tested on 3.12). From the repository root, install the locked environment and run the offline tests.
 
@@ -10,6 +10,18 @@ Install [uv](https://docs.astral.sh/uv/) and use Python 3.11–3.13 (tested on 3
 uv sync --locked
 uv run --locked python -m unittest discover -s tests -v
 ```
+
+### Stieger 2021 · shared beta representation across people and tasks
+
+From this repository on Linux, run the software control and the complete transfer experiment with one command.
+
+```sh
+bash scripts/overnight.sh --transfer "/path/to/dados_stieger"
+```
+
+The study uses all available horizontal sessions from S1 through S4. It tests S5 on horizontal trials and on the corresponding targets in the 2D task. Each person's external model excludes that person's entire history. The primary comparisons measure transfer above chance in both contexts and whether combining the external and personal models improves horizontal performance. S6 and later sessions are never requested. No even session or previous report is required.
+
+Read `README.md` and `figures/primary.pdf` in `results/stieger/transfer.zip`. Separate files contain the temporal generalization maps, physiological controls and the simulated results in `transfer-simulation.zip`. Keep the terminal open and the disk mounted. Repeat the command to resume. The [transfer protocol](docs/transfer.md) defines the stopping point for exploration before future validation.
 
 ### Stieger 2021 · forecast, physiology and calibration mechanisms
 

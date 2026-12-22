@@ -134,6 +134,11 @@ def main(argv=None):
     )
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument(
+        "--transfer",
+        action="store_true",
+        help="Shared beta template from S1–4, held-out people and contexts on S5.",
+    )
+    mode.add_argument(
         "--mechanisms",
         action="store_true",
         help="S3-only forecast, physiological controls and alignment mechanisms on S5.",
@@ -170,6 +175,8 @@ def main(argv=None):
     if not args.simulate and root is None:
         parser.error("Choose --simulate, --data, or --stieger.")
     paired = args.s3_s5 or args.mechanisms
+    if args.transfer and args.data is not None:
+        parser.error("--transfer supports Stieger or synthetic data only.")
     if args.mechanisms and args.data is not None:
         parser.error("--mechanisms supports Stieger or synthetic data only.")
     if args.s3_s5 and args.data is not None:
@@ -188,7 +195,15 @@ def main(argv=None):
     n = args.limit or maximum
     if root is not None and not root.is_dir():
         parser.error("Dataset directory not found. Check the path and drive mount.")
-    if use_stieger and (args.longitudinal or args.overnight or paired):
+    if use_stieger and args.transfer:
+        from .transfer_report import inventory
+
+        sources, targets = inventory(root, n)
+        if len(sources) < 2 or not targets:
+            parser.error(
+                "Need at least two people with S1–4 training data and at least one S5 file."
+            )
+    elif use_stieger and (args.longitudinal or args.overnight or paired):
         if not any(
             all(
                 stieger.session_path(root, p, d, longitudinal=True).is_file()
@@ -220,7 +235,9 @@ def main(argv=None):
             parser.error(str(exc))
     if args.output is None:
         filename = "investigation.zip" if args.investigate else "report.zip"
-        if paired:
+        if args.transfer:
+            filename = "transfer.zip"
+        elif paired:
             filename = "mechanisms.zip" if args.mechanisms else "s3-s5.zip"
         elif args.profiles:
             filename = "profiles.zip"
@@ -248,11 +265,17 @@ def main(argv=None):
         if root is not None and path.resolve().is_relative_to(root.resolve()):
             parser.error("Keep output outside the dataset")
         if path.is_dir() or (
-            path.exists() and not args.overwrite and not (args.overnight or paired)
+            path.exists()
+            and not args.overwrite
+            and not (args.overnight or paired or args.transfer)
         ):
             parser.error(f"{path} exists. Choose another --output or use --overwrite.")
     for path, data, n in jobs:
-        if paired:
+        if args.transfer:
+            from .transfer_report import run_transfer
+
+            run_transfer(path, data, n, args.overwrite)
+        elif paired:
             from .replay_report import run_replay
 
             if args.mechanisms:
