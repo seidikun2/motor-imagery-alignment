@@ -11,6 +11,18 @@ uv sync --locked
 uv run --locked python -m unittest discover -s tests -v
 ```
 
+### Cross-dataset replication in one command
+
+For a single Linux run with automatic downloads, use an external directory for the new datasets. Leave the existing Stieger reports in `results/stieger/`. See the [study guide in Portuguese](docs/replication.md) and [direct download links by subject](docs/downloads.md).
+
+```sh
+bash scripts/replicate.sh "/path/to/mi-replicacao" --download --stieger "/path/to/dados_stieger" --bridge-stieger
+```
+
+This imports available Stieger ZIPs and compares beta ablation, motor lateralization and unlabeled calibration across OpenBMI and BCI IV 2a. BCI IV 2b provides complementary feedback conditions. The command fills in the native Stieger transfer study if missing. The seven-channel transfer model needs new features from Stieger S3 and S5. To rely on completed Stieger ZIPs alone, leave out both Stieger options. Omit `--download` for local files only.
+
+**Temporal validation is opt-in.** Only `--validate-stieger` together with `--stieger` opens all available S7–S11 in a single batch with the decoder fixed at S5. S6 and MI-12 remain unused. Repeat the same command after an interruption. Start with `README.md` and `figures/comparison.pdf` in `results/replication/report.zip`.
+
 ### Stieger 2021 · shared beta representation across people and tasks
 
 From this repository on Linux, run the software control and the complete transfer experiment with one command.
