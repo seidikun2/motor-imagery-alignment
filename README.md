@@ -47,3 +47,15 @@ This includes the original comparisons and writes **`results/practice-robustness
 | Measure geometry, train decoders and compare participants | [practice.py](src/mi_alignment/replication/practice.py) |
 | Draw and publish the three questions | [training.py](src/mi_alignment/paper/training.py) and [paper](src/mi_alignment/paper) |
 | Check forecasts, matched features and donor pools | [forecast.py](src/mi_alignment/replication/forecast.py) and [controls.py](src/mi_alignment/replication/controls.py) |
+
+## Frozen cross-session replay and Zhou replication
+
+```bash
+bash scripts/longitudinal.sh /path/to/dados_stieger --root /path/to/mi-replicacao --download
+```
+
+This reuses `results/practice.parts/` and saves **`results/longitudinal-local.zip`** before any network request. Omit `--root` to search common directories, including `~/Datasets/mi-replicacao` and the folder beside `dados_stieger`. With `--download`, missing [Zhou ZIPs](https://zenodo.org/records/18988317) go to `~/Datasets/Zhou2020` or `--zhou DIR`. Keep the computer awake and the drive mounted. Allow several GB of space. The launcher tries to inhibit sleep. It appends to `results/longitudinal.log`. Repeat to reuse completed downloads and checkpoints. For offline use, omit `--download` and optionally supply `--zhou DIR` with existing S01.zip through S20.zip.
+
+The combined report is **`results/longitudinal.zip`**. Missing Zhou subjects produce **`results/longitudinal-partial.zip`** and exit code 2. Open Study.html for three figures, Figures.pptx for editing and Results.xlsx for individual estimates, coverage and the protocol. Keep these records private.
+
+The [Zhou study](https://doi.org/10.3389/fnhum.2021.701091) has seven visits without feedback. We use [MOABB event and channel conventions](https://github.com/NeuroTechX/moabb/blob/5b9fa1eb9a2eea0015ab7a39136c39ecbebaed40/moabb/datasets/zhou2020.py). All sites use the same seven sensors and the +2 to +3 s window. Only Zhou supplies new participants. Test accuracy on later visits after training on S1 (S5 for Stieger). Compare full covariance against log variances and a fixed 25% external mixture against the full personal model. Relate individual slopes of first-half beta lateralization to second-half hand separation. Two-visit datasets support changes only. Secondary controls add 21 correlations to log variances or use an RBF SVM on full features. Each dataset has its own Holm families of three primary and two secondary contrasts. No hyperparameters use follow-up scores.
