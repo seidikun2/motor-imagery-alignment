@@ -96,7 +96,7 @@ def _visit(day, kept, channels, fs, recorded):
     return Visit(day, np.stack(x), np.asarray(y), channels, fs, 2 * fs, recorded)
 
 
-def openbmi(path, day):
+def _openbmi_stream(path):
     # The online test phase has no usable labels in the MOABB protocol.
     train = loadmat(
         path, variable_names=["EEG_MI_train"], struct_as_record=False, squeeze_me=True
@@ -115,13 +115,10 @@ def openbmi(path, day):
     onsets = _ints(train.t)
     if not np.isin(labels, (1, 2)).all():
         raise Unavailable("invalid OpenBMI trial label")
-    return _visit(
-        day, _cut(train.x, onsets, labels, names, 1000), names, 1000, len(labels)
-    )
+    yield train.x, onsets, labels, names, 1000
 
 
-def bnci(path, dataset, phase):
-    """One visit per A file. B files contain three and two visits respectively."""
+def _bnci_stream(path, dataset):
     is_a = dataset == "bnci2a"
     channels = A_CHANNELS if is_a else B_CHANNELS
     fs = 250
@@ -129,7 +126,6 @@ def bnci(path, dataset, phase):
     records = loadmat(
         path, variable_names=["data"], struct_as_record=False, squeeze_me=True
     )["data"]
-    blocks = []
     for run in np.asarray(records, dtype=object).ravel(order="F"):
         indices = _ints(run.trial)
         if not len(indices):
@@ -146,8 +142,40 @@ def bnci(path, dataset, phase):
         # BNCI trial starts are one-based. The first two event codes are
         # reversed relative to Stieger. Keep feet and tongue in the stream.
         y = np.where(labels <= 2, 3 - labels, labels)
-        kept = _cut(run.X, indices - 1 + samples_to_cue, y, channels, fs)
-        blocks.append((kept, len(y)))
+        yield run.X, indices - 1 + samples_to_cue, y, channels, fs
+
+
+def continuous(dataset, path):
+    """Yield each native run and cue onsets before any exclusion or cropping."""
+    if dataset not in ("openbmi", "bnci2a", "bnci2b"):
+        raise ValueError("Unsupported continuous dataset")
+    stream = (
+        _openbmi_stream(path) if dataset == "openbmi" else _bnci_stream(path, dataset)
+    )
+    for x, cues, y, names, fs in stream:
+        if (
+            len(set(names)) != len(names)
+            or len(cues) != len(y)
+            or np.any(np.diff(cues) <= 0)
+        ):
+            raise Unavailable("invalid montage or chronology")
+        yield x, cues, y, names, fs
+
+
+def openbmi(path, day):
+    x, cues, labels, names, fs = next(continuous("openbmi", path))
+    return _visit(day, _cut(x, cues, labels, names, fs), names, fs, len(labels))
+
+
+def bnci(path, dataset, phase):
+    """One visit per A file. B files contain three and two visits respectively."""
+    is_a = dataset == "bnci2a"
+    channels = A_CHANNELS if is_a else B_CHANNELS
+    fs = 250
+    blocks = [
+        (_cut(x, cues, y, names, rate), len(y))
+        for x, cues, y, names, rate in continuous(dataset, path)
+    ]
     if is_a:
         return [
             _visit(

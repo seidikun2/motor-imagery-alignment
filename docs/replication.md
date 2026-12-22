@@ -1,5 +1,7 @@
 # Hand imagery EEG · replication and study package
 
+For the [matched-window study](practice.md) use the raw files. The archive workflow below reconstructs the earlier analyses.
+
 ## Build from completed results
 
 From the repository root, run `uv run --locked python -m mi_alignment.paper`. This reads the development archives without rerunning the signal processing. Override the input file with `--report PATH`, the historical directory with `--reports DIR` and the destination with `--output FILE.zip`. The default destination is `results/study.zip`.
@@ -22,7 +24,9 @@ Open `Study.html` in a browser. Use the links or press Tab to navigate. Each SVG
 
 1. **Generalization.** Can a beta direction fit in one dataset discriminate instructed hands in another? The two primary directions share seven sensors. Each histogram shows the fraction of target participants per five-point accuracy bin. The 50% line denotes chance.
 2. **Physiology.** Does removing beta reduce individual accuracy, and does central beta lateralization track later decoding? Both tests use individual models. The separate post hoc spatial check relates day 1 physiology to the external decoder. Its C3/C4 and O1/O2 correlations use identical resampled people, with ranks recomputed in each draw. BCI IV 2a lacks O1/O2.
-3. **Timing.** Is the instructed hand predictable before cue onset? The original [Stieger model](transfer.md) uses its native montage and other participants’ available S1–S4 visits. The paired plot orders S5 participants by post-cue minus pre-cue BACC. Neither that difference nor a spatial correlation isolates a causal motor contribution.
+3. **Trajectories.** When the report includes Stieger visits, compare S1 → S3 and S3 → S5 separately. E stages reports sign flips and paired participant bootstrap intervals for recorded cursor accuracy, within-visit PCA16 BACC, cross-block separation and cosine. Holm correction covers all eight exploratory comparisons. The same people can contribute to both intervals. Visit 1 precedes the intervention or waiting period. The EEG measures use target presentation only.
+
+The [native timing control](transfer.md) uses other participants’ available S1–S4 visits. It appears in the appendix or as the third panel when longitudinal visits are absent. Its prediction window ends before cursor control.
 
 For the additional personal and hybrid comparisons use `E estimates`. BACC is balanced accuracy in percent, the mean of left and right recall. Differences use percentage points (pp). Positive hybrid contrasts favor the equal mixture. A positive contrast against one baseline does not imply a benefit over the other.
 
@@ -56,7 +60,7 @@ The Linux launcher can inhibit sleep and writes `results/replication/run.log`. O
 | [001-2014/](https://lampx.tugraz.at/~bci/database/001-2014/) | `A01T.mat` and `A01E.mat` through 09, 18 files | BCI IV 2a, T → E. Calibrate and predict all four targets. Score only hands. |
 | [004-2014/](https://lampx.tugraz.at/~bci/database/004-2014/) | `B01T.mat` and `B01E.mat` through 09, 18 files | BCI IV 2b. S1 → S2 without feedback, S3 → S4 and S3 → S5 with feedback. Feedback is confounded by order. |
 
-Use `--datasets openbmi bnci2a` to restrict the public datasets to the primary pair. `--ma2022 DIR` accepts accessible EDF files after the [authors’ access process](../README.md#ma2022--left-and-right-hand-imagery). Ma2022 uses the first 2 s of processed imagery, day 1 → available days 2–4 in file order. ERD/ERS baseline and online timing are unavailable.
+Use `--datasets openbmi bnci2a` to restrict the public datasets to the primary pair. `--ma2022 DIR` accepts accessible EDF files after the [authors’ access process](history.md#ma2022--left-and-right-hand-imagery). Ma2022 uses the first 2 s of processed imagery, day 1 → available days 2–4 in file order. ERD/ERS baseline and online timing are unavailable.
 
 Existing mechanisms, replay, overnight and transfer ZIPs are verified. The overnight audit allows 10⁻¹² numerical differences in trajectory slopes. `--stieger` runs native transfer if missing. `--bridge-stieger` computes the seven-channel representation for S3 and S5. Omit both to reuse only Stieger ZIPs. `bash scripts/replicate.sh --history-only` creates `results/replication/stieger-summary.zip`.
 

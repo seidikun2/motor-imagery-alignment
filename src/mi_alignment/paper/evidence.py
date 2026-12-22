@@ -34,6 +34,7 @@ class Study:
     archives: dict
     sources: list
     audit: dict | None = None
+    practice: dict | None = None
 
     def transfers(self, site):
         return [
@@ -68,6 +69,9 @@ def load(path, folder):
         )
     with ZipFile(path) as z:
         tables = {name: read_csv(z, name + ".csv") for name in TABLES}
+        if "stieger/visits.csv" in z.namelist():
+            tables["history_visits"] = read_csv(z, "stieger/visits.csv")
+            tables["stages"] = stages(tables["history_visits"])
     archives = {"report": path}
     sources = [
         {
@@ -234,3 +238,41 @@ def estimates(study):
                 }
             )
     return out
+
+
+def stages(rows):
+    """Compare two observed periods separately. S1 precedes the intervention gap."""
+    index = {(r["participant"], int(r["session"])): r for r in rows}
+    if len(index) != len(rows):
+        raise ValueError("Repeated Stieger visit")
+    output = []
+    for i, (before, after) in enumerate(((1, 3), (3, 5))):
+        for j, key in enumerate(
+            ("cursor_pct", "bacc_pca16_pct", "separation", "block_cosine")
+        ):
+            pairs = [
+                (row[key], index[p, after][key])
+                for (p, d), row in sorted(index.items())
+                if d == before
+                and (p, after) in index
+                and row.get(key) not in ("", None)
+                and index[p, after].get(key) not in ("", None)
+            ]
+            a, b = np.array(pairs, float).reshape(-1, 2).T
+            x = b - a
+            r = stats.estimate(
+                key,
+                x,
+                "pp" if j < 2 else "product" if j == 2 else "cos",
+                seed=991230 + 4 * i + j,
+            )
+            output.append(
+                dict(
+                    source=before,
+                    target=after,
+                    positive=int((x > 1e-10).sum()),
+                    negative=int((x < -1e-10).sum()),
+                    **r,
+                )
+            )
+    return stats.holm(output, "exploratory_stages")

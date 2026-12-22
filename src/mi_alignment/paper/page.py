@@ -31,8 +31,8 @@ article{padding:13px 0;break-inside:avoid}header{margin-bottom:12px}figure{margi
 h1{font-size:2.05em}h2{font-size:1.31em}p{margin:4px 0}figcaption,footer{font-size:.94em}}
 </style>
 <body><main><header><small>EEG  /  HAND MOTOR IMAGERY</small>
-<h1>What transfers across people and datasets?</h1>
-<p>Left vs. right imagery · Beta (13–30 Hz) · Offline replay in trial order · 16 unlabeled calibration trials</p>
+<h1>Hand decoding, physiology and cursor performance</h1>
+<p>Instructed left vs. right hand · Offline decoding · Stieger EEG precedes cursor control</p>
 <nav><a href="#supplement">Numerical results and methods</a> · <a href="Figures.pptx">Edit figures</a> ·
 <a href="Results.xlsx">Private workbook</a></nav></header>"""
 
@@ -59,19 +59,49 @@ def table(headers, rows):
 
 
 def article(p, i):
-    number = f"{i:02}" if i <= 3 else "S1"
+    number = f"{i:02}" if i <= 3 else f"S{i - 3}"
     return f"""<article><button data-file="{number}-{p.name}" aria-label="Download figure {number} as an editable SVG">Save SVG</button>
     <h2><span>{number}</span>{escape(p.question)}</h2>
-    <figure tabindex="0">{p.svg()}<figcaption>{NOTES[i - 1]}</figcaption></figure>
+    <figure tabindex="0">{p.svg()}<figcaption>{escape(p.note or NOTES[i - 1])}</figcaption></figure>
     <p>{escape(p.caption)}</p></article>"""
 
 
 def supplement(study, panels):
     yield '<aside id="supplement"><h2>Numerical results and methods</h2>'
     yield "<p>Results.xlsx contains pseudonymous records. Keep it private. Use the Index or select Guide for notation.</p>"
-    yield "<details open><summary>Timing audit</summary>"
+    if "stages" in study.tables:
+        yield "<details open><summary>Stieger trajectories and period contrasts</summary>"
+        yield table(
+            [
+                "Period",
+                "Outcome",
+                "n",
+                "Increased",
+                "Decreased",
+                "Change [95% CI]",
+                "Holm p",
+            ],
+            [
+                (
+                    f"S{r['source']} → S{r['target']}",
+                    r["contrast"].replace("_", " "),
+                    r["n"],
+                    r["positive"],
+                    r["negative"],
+                    interval(r) if r["lo"] is not None else "Unavailable",
+                    pvalue(r) if r["p_holm"] is not None else "Unavailable",
+                )
+                for r in study.tables["stages"]
+            ],
+        )
+        yield """<p>Paired sign flips and 10,000 participant bootstrap draws. Holm correction covers all eight exploratory comparisons.
+        Cursor accuracy uses valid outcomes in six equally weighted runs. The other outcomes use EEG during target presentation, before active control.
+        BACC uses the first three runs to train and the last three to test. Separation is the dot product of the two hand contrasts in log-covariance space.
+        Their cosine measures orientation. EEG records use retrospective artifact screening. Differences between visits do not identify a learning mechanism.</p></details>"""
+    yield "<details><summary>Timing audit</summary>"
+    for i, panel in enumerate(panels[3:], 4):
+        yield article(panel, i)
     if study.audit:
-        yield article(panels[3], 4)
         yield """<p>The original decoders were reproduced per participant. The three pre-cue tests form a separate Holm family.
         The switch rule predicts the opposite of the previous hand. The previous-hand control scores pre-cue predictions
         against the previous target. These controls use consecutive hand trials within runs, or within the labeled OpenBMI phase.
@@ -91,7 +121,7 @@ def supplement(study, panels):
             ],
         )
     else:
-        yield "<p>Pending. The native Stieger result above is the original control. The separate timing and sequence audit requires local trial data.</p>"
+        yield "<p>The original Stieger control is shown here. The optional sequence analysis uses local trial data.</p>"
     yield "</details><details><summary>Individual models and calibration</summary>"
     yield table(
         ["Dataset", "Contrast", "n", "Estimate [95% CI]", "Unit", "Holm p"],
@@ -142,12 +172,12 @@ def supplement(study, panels):
     <p>The hybrid uses equal weights for external and personal margins. The post hoc spatial check compares
     training-day C3/C4 and O1/O2 lateralization with the <em>external</em> decoder’s accuracy. Both correlations
     use the same resampled people. BCI IV 2a lacks O1/O2. These associations cannot identify a cortical source.</p>
-    <p>Q3 uses a separate full-montage Stieger model trained on other participants’ available S1–S4 visits.
+    <p>The timing control uses a separate full-montage Stieger model trained on other participants’ available S1–S4 visits.
     The pre- and post-cue models were fitted separately. Central and posterior r are within-person associations
     after excluding four sensors and removing run-by-hand means.</p></details>
     <details><summary>Statistical scope and source coverage</summary>
     <p>One observation per participant per contrast. Pointwise percentile intervals use 10,000 participant draws.
-    Q1 conditions on fitted templates. Q3 resamples donor and recipient roles jointly for the main post-cue
+    Q1 conditions on fitted templates. The timing control resamples donor and recipient roles jointly for the main post-cue
     estimate and holds templates fixed for the pre-cue control and paired difference.</p>
     <p>Two-sided sign flips for differences and permutations of participant ranks for correlations.
     Exact enumeration when feasible, otherwise 49,999 draws. Separate Holm families cover the two transfer
@@ -169,6 +199,6 @@ def write(path, study, panels):
         for i, p in enumerate(panels[:3], 1):
             file.write(article(p, i))
         file.write("""<footer>Balanced accuracy (BACC) averages left and right recall. All intervals are pointwise.
-        Two-sided participant tests use Holm correction within each family. Stieger S6–11 and MI-12 remain unused.</footer>""")
+        Two-sided participant tests use Holm correction within each family. Stieger target onset is 0 s. The archived EEG windows end before control at +2 s.</footer>""")
         file.writelines(supplement(study, panels))
         file.write(END)

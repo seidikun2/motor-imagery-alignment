@@ -5,66 +5,14 @@ from functools import partial
 from pathlib import Path
 
 import numpy as np
-from scipy.io import loadmat
 
 from .. import checkpoints, mechanisms, replay, stieger, transfer
 from .. import replay_stats as stats
-from ..replication import analysis, catalog, history, readers
-from ..replication.__main__ import _token, software
+from ..replication import analysis, catalog, history, input_token, readers, software
+from ..replication.readers import continuous
 from .evidence import SOURCE
 
 K = replay.K
-
-
-def continuous(site, path):
-    """Preserve acquisition indices across exclusions. OpenBMI has one labeled phase."""
-    options = {"squeeze_me": True, "struct_as_record": False}
-    if site == "openbmi":
-        train = loadmat(path, variable_names=["EEG_MI_train"], **options)[
-            "EEG_MI_train"
-        ]
-        labels = readers._ints(train.y_dec)
-        names = [readers._text(v) for v in np.ravel(train.chan)]
-        mapping = {
-            readers._text(s): float(readers._text(v))
-            for v, s in getattr(train, "class")
-        }
-        if (
-            train.fs != 1000
-            or mapping != {"RIGHT": 1, "LEFT": 2}
-            or not np.isin(labels, (1, 2)).all()
-            or len(names) != train.x.shape[1]
-        ):
-            raise ValueError("Unexpected OpenBMI recording")
-        yield train.x, readers._ints(train.t), labels, names, 1000
-    elif site == "bnci2a":
-        data = loadmat(path, variable_names=["data"], **options)["data"]
-        for run in np.asarray(data, dtype=object).ravel(order="F"):
-            starts = readers._ints(run.trial)
-            if not len(starts):
-                continue
-            y = readers._ints(run.y)
-            if (
-                run.fs != 250
-                or run.X.shape[1] != 25
-                or not np.isin(y, (1, 2, 3, 4)).all()
-            ):
-                raise ValueError("Unexpected 2a recording")
-            if hasattr(run, "classes"):
-                names = [
-                    readers._text(v).replace("_", " ") for v in np.ravel(run.classes)
-                ]
-                if names[:2] != ["LEFT HAND", "RIGHT HAND"]:
-                    raise ValueError("Unexpected hand coding")
-            yield (
-                run.X,
-                starts - 1 + 500,
-                np.where(y <= 2, 3 - y, y),
-                readers.A_CHANNELS,
-                250,
-            )
-    else:
-        raise ValueError("Unsupported dataset")
 
 
 def external_windows(site, path):
@@ -263,10 +211,10 @@ def run(study, root, native, cache):
         i = int(pid[1:])
         print(f"Cue audit {n}/{len(files)} · {site} · {pid}", flush=True)
         paths = list(days.values())
-        token = _token(version, site, i, paths)
+        token = input_token(version, site, i, paths)
         worker = partial(participant, site=site, files=days)
         groups[site][pid] = checkpoints.part(cache, native, i, token, False, worker)
-        if token != _token(version, site, i, paths):
+        if token != input_token(version, site, i, paths):
             raise ValueError("Recording changed during analysis")
     rows = []
     for site, subjects in groups.items():

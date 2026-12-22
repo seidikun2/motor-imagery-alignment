@@ -37,6 +37,7 @@ class Panel:
     caption: str
     description: str = ""
     marks: list = field(default_factory=list)
+    note: str = ""
 
     def text(self, x, y, label, size=17, color=INK, bold=False, anchor="start"):
         self.marks.append(("text", x, y, str(label), size, color, bold, anchor))
@@ -304,10 +305,10 @@ def slides(path, panels):
     for i, panel in enumerate(panels, 1):
         slide = deck.slides.add_slide(deck.slide_layouts[6])
         labels = Panel("", "", "")
-        number = i if i <= 3 else "S1"
+        number = i if i <= 3 else f"S{i - 3}"
         labels.text(0, 23, f"{number}    {panel.question}", 26, INK, True)
         labels.text(0, HEIGHT + 78, panel.caption, 16, INK)
-        labels.text(0, HEIGHT + 106, NOTES[i - 1], 15, MUTED)
+        labels.text(0, HEIGHT + 106, panel.note or NOTES[i - 1], 15, MUTED)
         labels.office(slide.shapes)
         chart = slide.shapes.add_group_shape()
         panel.office(chart.shapes)
@@ -328,3 +329,65 @@ NOTES = (
     "Full montage. Each line connects one person’s pre-cue (square) and post-cue (circle) estimates. Mean [95% CI].",
     "Percentage points [95% CI]. The paired change compares balanced and unbalanced estimates on identical eligible trials.",
 )
+
+
+def stages(study):
+    """Show both intervals in the same participant order, including decreases."""
+    panel = Panel(
+        "Practice",
+        "How did recorded cursor performance change across visits?",
+        "S1 preceded an eight-week intervention or waiting period. The two intervals represent different exposures.",
+        note="Bars follow participant ID order. Mean change in percentage points [95% CI]. Holm correction over eight tests.",
+    )
+    visits = {
+        (r["participant"], int(r["session"])): r.get("cursor_pct")
+        for r in study.tables["history_visits"]
+    }
+    panel.line(500, 3, 500, 219)
+    for x, row in zip(
+        (0, 517),
+        (r for r in study.tables["stages"] if r["contrast"] == "cursor_pct"),
+        strict=True,
+    ):
+        a, b = row["source"], row["target"]
+        label = f"S{a} → S{b}"
+        deltas = [
+            float(visits[p, b]) - float(v)
+            if v not in (None, "") and visits.get((p, b)) not in (None, "")
+            else None
+            for p in sorted({p for p, d in visits})
+            for v in [visits.get((p, a))]
+        ]
+        panel.text(x, 14, label, 20, INK, True)
+        panel.text(
+            x + 478,
+            14,
+            f"{row['positive']} increased   ·   {row['negative']} decreased",
+            17,
+            MUTED,
+            False,
+            "end",
+        )
+        for tick in (-50, 0, 50):
+            y = 105 - tick * 0.69
+            panel.line(x + 44, y, x + 478, y, MUTED if tick == 0 else GRID)
+            panel.text(
+                x + 38, y, f"{tick:g}".replace("-", "−"), 14, MUTED, False, "end"
+            )
+        step = 434 / max(1, len(deltas))
+        for i, v in enumerate(deltas):
+            if v is not None:
+                panel.box(
+                    x + 44 + step * i,
+                    105 - max(0, 0.69 * v),
+                    step - 1,
+                    max(0.4, 0.69 * abs(v)),
+                    GREEN if v >= 0 else RUST,
+                )
+        if row["p_holm"] is not None:
+            panel.text(x, 195, interval(row) + " pp", 18, INK, True)
+            panel.text(x + 478, 195, "p (Holm) " + pvalue(row), 17, MUTED, False, "end")
+            panel.description += f"{label}, {interval(row)} pp, {row['positive']} increased and {row['negative']} decreased. "
+        else:
+            panel.text(x, 195, "Insufficient paired data", 17)
+    return panel

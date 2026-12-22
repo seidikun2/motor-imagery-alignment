@@ -1,7 +1,6 @@
 """One local command for the multi-dataset EEG study."""
 
 import argparse
-import hashlib
 import os
 import time
 import zipfile
@@ -13,39 +12,23 @@ from scipy.io.matlab import MatReadError
 from threadpoolctl import threadpool_limits
 
 from .. import checkpoints, replay_stats, stieger, transfer_report
-from ..report import provenance
-from . import PROTOCOL, analysis, catalog, history, inference, readers, report
-
-
-def software():
-    # Keep historical Stieger fingerprints valid. This package has its own digest.
-    info = provenance()
-    digest = hashlib.sha256()
-    compute = hashlib.sha256()
-    for path in sorted(Path(__file__).parent.glob("*.py")):
-        digest.update(path.name.encode())
-        digest.update(path.read_bytes())
-        if path.stem in ("analysis", "readers", "__init__"):
-            compute.update(path.read_bytes())
-    info["replication_sha256"] = digest.hexdigest()
-    return info, checkpoints.software_hash(
-        [PROTOCOL, info["code_sha256"], compute.hexdigest()]
-    )
-
-
-def _token(version, site, person, files):
-    if isinstance(files, dict):
-        files = [p for day in sorted(files) for p in files[day]]
-    records = []
-    for path in files:
-        stat = path.stat()
-        records.append([str(path.resolve()), stat.st_size, stat.st_mtime_ns])
-    return checkpoints.digest([version, site, person, records])
+from . import (
+    PROTOCOL,
+    analysis,
+    catalog,
+    history,
+    inference,
+    input_token,
+    readers,
+    report,
+    software,
+)
 
 
 def _same_inputs(job):
     return (
-        _token(job["version"], job["site"], job["person"], job["files"]) == job["token"]
+        input_token(job["version"], job["site"], job["person"], job["files"])
+        == job["token"]
     )
 
 
@@ -120,7 +103,7 @@ def _prepare(args, version):
             print(f"{site} · {exc}", flush=True)
             continue
         for i, files in pairs.items():
-            token = _token(version, site, i, files)
+            token = input_token(version, site, i, files)
             jobs.append(
                 {
                     "version": version,

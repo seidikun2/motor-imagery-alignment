@@ -20,7 +20,8 @@ GUIDE = {
     "Q1 · Generalization": "E estimates, R transfer_statistics and R transfer. The template uses seven common sensors. The diagonal is leave-one-person-out.",
     "Q2 · Physiology": "R statistics. beta_removed is the full bank minus the reduced bank. beta_performance relates training C3/C4 to test broadband accuracy.",
     "Spatial control": "E estimates. Correlate day 1 beta lateralization with external day 2 BACC. delta_rho is central minus posterior, paired by participant.",
-    "Q3 · Timing": "R native statistics and E estimates. Native Stieger uses all available S1–4 training days of other people and S5 testing.",
+    "Q3 · Cursor": "E stages uses separate S1–3 and S3–5 changes if the retrospective Stieger sessions are available. S1 precedes a study break.",
+    "Timing control": "R native statistics and E estimates. Native Stieger uses all available S1–4 training days of other people and S5 testing.",
     "Personalization": "E estimates. The hybrid is an equal average of personal and external scores. Compare both baselines on the same trials.",
     "Stieger": "S1–5 development only. Results from overlapping samples and earlier pipelines are dependent. S6–11 and MI-12 are excluded.",
     "Dataset codes": "bnci2a and bnci2b are BCI Competition IV 2a and 2b. The two 2b conditions reuse people. Match IDs only within a dataset.",
@@ -47,7 +48,7 @@ NAVY = "#132E40"
 TEAL = "#006C66"
 
 
-def write(path, study):
+def write(path, study, *, guide=GUIDE, shortcuts=None):
     options = {
         "constant_memory": True,
         "strings_to_numbers": True,
@@ -69,7 +70,7 @@ def write(path, study):
         info.set_column(1, 1, 99)
         info.write_url("A1", "internal:Index!A1", string="Back to index")
         info.write("B1", "Reading the estimates", header)
-        for i, (k, v) in enumerate(GUIDE.items(), 1):
+        for i, (k, v) in enumerate(guide.items(), 1):
             info.set_row(i, 45)
             info.write(i, 0, k, label)
             info.write(i, 1, v, body)
@@ -103,11 +104,19 @@ def write(path, study):
             level = "Individual" if "participant" in fields else "Summary"
             catalog.append((name, section, level, n, source))
 
-        for key, rows in [
-            ("E estimates", study.tables["estimates"]),
-            ("E sources", study.sources),
-            *[("A " + k, v) for k, v in (study.audit or {}).items()],
-        ]:
+        derived = (
+            list(study.practice.items())
+            if study.practice
+            else [
+                ("E estimates", study.tables["estimates"]),
+                ("E stages", study.tables.get("stages", [])),
+                ("E sources", study.sources),
+                *[("A " + k, v) for k, v in (study.audit or {}).items()],
+            ]
+        )
+        for key, rows in derived:
+            if not rows:
+                continue
             fields = list(dict.fromkeys(k for row in rows for k in row))
             table(
                 key,
@@ -156,14 +165,16 @@ def write(path, study):
         index.set_row(0, 28)
         index.write_url("A1", "internal:Guide!A1", string="Reading guide and units")
         index.write("B1", "Hand imagery EEG   /   Private study tables", label)
-        shortcuts = [
+        shortcuts = shortcuts or [
             (
                 "Q1   Cross-dataset decoding",
                 "R transfer_statistics",
                 "Seven shared electrodes",
             ),
             ("Q2   Motor physiology", "R statistics", "Individual models"),
-            ("Q3   Pre-cue control", "R native statistics", "Stieger full montage"),
+            ("Q3   Cursor changes", "E stages", "Stieger paired changes")
+            if study.tables.get("stages")
+            else ("Q3   Cue control", "R native statistics", "Stieger full montage"),
             ("Additional comparisons", "E estimates", "Spatial and paired effects"),
             ("Cue audit", "A statistics", "Order and timing controls"),
         ]
