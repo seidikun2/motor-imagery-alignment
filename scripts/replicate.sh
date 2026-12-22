@@ -14,6 +14,6 @@ inhibit=(systemd-inhibit --what=sleep --mode=block --why="EEG replication")
 if command -v systemd-inhibit >/dev/null && "${inhibit[@]}" true 2>/dev/null; then
     command=("${inhibit[@]}" "${command[@]}")
 else
-    echo "Mantenha o computador acordado durante a análise."
+    echo "Keep the computer awake during analysis."
 fi
 "${command[@]}" 2>&1 | tee -a "$project/results/replication/run.log"

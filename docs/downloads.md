@@ -1,12 +1,12 @@
-# Downloads de EEG para imagética das mãos
+# EEG downloads for hand motor imagery
 
-O comando de [replicação](replication.md) com `--download` usa os endereços abaixo. Para baixar manualmente, use os arquivos MATLAB indicados e mantenha os nomes originais. Cada pasta fica dentro da raiz dos dados externos.
+The [replication command](replication.md) uses these links with `--download`. For manual downloads, preserve the MATLAB filenames and create each directory under the external data root.
 
 ## [OpenBMI · Lee2019_MI](https://gigadb.org/dataset/100542)
 
-Pasta local `OpenBMI/`
+Local directory `OpenBMI/`
 
-| Participante | Sessão 1 | Sessão 2 |
+| Participant | Day 1 | Day 2 |
 |---:|---|---|
 | 01 | [sess01_subj01_EEG_MI.mat](https://s3.ap-northeast-1.wasabisys.com/gigadb-datasets/live/pub/10.5524/100001_101000/100542/session1/s1/sess01_subj01_EEG_MI.mat) | [sess02_subj01_EEG_MI.mat](https://s3.ap-northeast-1.wasabisys.com/gigadb-datasets/live/pub/10.5524/100001_101000/100542/session2/s1/sess02_subj01_EEG_MI.mat) |
 | 02 | [sess01_subj02_EEG_MI.mat](https://s3.ap-northeast-1.wasabisys.com/gigadb-datasets/live/pub/10.5524/100001_101000/100542/session1/s2/sess01_subj02_EEG_MI.mat) | [sess02_subj02_EEG_MI.mat](https://s3.ap-northeast-1.wasabisys.com/gigadb-datasets/live/pub/10.5524/100001_101000/100542/session2/s2/sess02_subj02_EEG_MI.mat) |
@@ -65,9 +65,9 @@ Pasta local `OpenBMI/`
 
 ## [BCI Competition IV 2a · BNCI2014_001](https://lampx.tugraz.at/~bci/database/001-2014/)
 
-Pasta local `001-2014/`
+Local directory `001-2014/`
 
-| Participante | T | E |
+| Participant | T | E |
 |---:|---|---|
 | 01 | [A01T.mat](https://lampx.tugraz.at/~bci/database/001-2014/A01T.mat) | [A01E.mat](https://lampx.tugraz.at/~bci/database/001-2014/A01E.mat) |
 | 02 | [A02T.mat](https://lampx.tugraz.at/~bci/database/001-2014/A02T.mat) | [A02E.mat](https://lampx.tugraz.at/~bci/database/001-2014/A02E.mat) |
@@ -81,9 +81,9 @@ Pasta local `001-2014/`
 
 ## [BCI Competition IV 2b · BNCI2014_004](https://lampx.tugraz.at/~bci/database/004-2014/)
 
-Pasta local `004-2014/`
+Local directory `004-2014/`
 
-| Participante | T | E |
+| Participant | T | E |
 |---:|---|---|
 | 01 | [B01T.mat](https://lampx.tugraz.at/~bci/database/004-2014/B01T.mat) | [B01E.mat](https://lampx.tugraz.at/~bci/database/004-2014/B01E.mat) |
 | 02 | [B02T.mat](https://lampx.tugraz.at/~bci/database/004-2014/B02T.mat) | [B02E.mat](https://lampx.tugraz.at/~bci/database/004-2014/B02E.mat) |
@@ -95,4 +95,4 @@ Pasta local `004-2014/`
 | 08 | [B08T.mat](https://lampx.tugraz.at/~bci/database/004-2014/B08T.mat) | [B08E.mat](https://lampx.tugraz.at/~bci/database/004-2014/B08E.mat) |
 | 09 | [B09T.mat](https://lampx.tugraz.at/~bci/database/004-2014/B09T.mat) | [B09E.mat](https://lampx.tugraz.at/~bci/database/004-2014/B09E.mat) |
 
-Os endereços seguem os leitores do MOABB para [OpenBMI](https://github.com/NeuroTechX/moabb/blob/11005f45a08af233bd97ac5379a432f967f2a8c7/moabb/datasets/Lee2019.py) e [BNCI](https://github.com/NeuroTechX/moabb/blob/11005f45a08af233bd97ac5379a432f967f2a8c7/moabb/datasets/bnci/bnci_2014.py). A disponibilidade depende dos servidores de origem. Consulte as condições de uso e cite os autores.
+The links follow the MOABB loaders for [OpenBMI](https://github.com/NeuroTechX/moabb/blob/11005f45a08af233bd97ac5379a432f967f2a8c7/moabb/datasets/Lee2019.py) and [BNCI](https://github.com/NeuroTechX/moabb/blob/11005f45a08af233bd97ac5379a432f967f2a8c7/moabb/datasets/bnci/bnci_2014.py). Availability depends on each provider. Follow their terms and cite the authors.

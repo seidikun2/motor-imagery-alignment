@@ -17,23 +17,31 @@ NAMES = {
     "stieger_validation": "Stieger S5 → S7–11",
     "openbmi": "OpenBMI",
     "bnci2a": "BCI IV 2a",
-    "bnci2b": "2b sem feedback",
-    "bnci2b_feedback": "2b com feedback",
+    "bnci2b": "2b without feedback",
+    "bnci2b_feedback": "2b with feedback",
     "ma2022": "Ma2022",
 }
 LABELS = [
-    "Banco − sem beta (pp)",
-    "Beta em C3/C4 × BACC (ρ)",
-    "Translação − original (pp)",
+    "Bank − no beta (pp)",
+    "C3/C4 beta × BACC (ρ)",
+    "Shift − raw (pp)",
 ]
+
+
+def _num(value):
+    return fig._num(value).replace(",", ".")
+
+
+def _p(value):
+    return fig._p(value).replace(",", ".")
 
 
 def _interval(r):
     if not r or r["estimate"] is None:
         return "—"
-    val = fig._num(r["estimate"])
+    val = _num(r["estimate"])
     if r["lo"] is not None:
-        val += f" [{fig._num(r['lo'])}, {fig._num(r['hi'])}]"
+        val += f" [{_num(r['lo'])}, {_num(r['hi'])}]"
     return val
 
 
@@ -92,7 +100,7 @@ def figures(stats, partial):
                     )
                 tail = "" if not r else f"    n = {r['n']}"
                 if r and r["p_holm"] is not None:
-                    tail += f"   $p_H$ {fig._p(r['p_holm'])}"
+                    tail += f"   $p_H$ {_p(r['p_holm'])}"
                 ax.text(
                     0.5,
                     i + 0.17,
@@ -110,73 +118,73 @@ def figures(stats, partial):
         canvas.text(
             0.012,
             1 - 0.23 / height,
-            "SÍNTESE PARCIAL" if partial else "EEG   /   IMAGÉTICA DAS MÃOS",
+            "PARTIAL RESULTS" if partial else "EEG   /   HAND IMAGERY",
             color=fig.ORANGE if partial else fig.INK,
             weight="bold",
         )
         canvas.text(
             0.976,
             1 - 0.23 / height,
-            "IC 95%    ·    losango = externa    ·    quadrado = temporal    ·    círculo = descritivo"
+            "95% CI    ·    diamond = external    ·    square = temporal    ·    circle = descriptive"
             if inference.TEMPORAL in sites
-            else "IC 95%    ·    losango = externa    ·    círculo = descritivo",
+            else "95% CI    ·    diamond = external    ·    circle = descriptive",
             ha="right",
         )
         return fig.export(canvas, "figures/comparison", False)
 
 
 def _summary(tables, manifest):
-    lines = ["# Imagética das mãos · Replicação entre bases", ""]
+    lines = ["# Hand imagery · Cross-dataset replication", ""]
     if manifest["partial"]:
         lines += [
-            "**Execução parcial.** Confira coverage.csv e failures em manifest.json antes de interpretar os resultados.",
+            "**Partial run.** Check coverage.csv and failures in manifest.json before interpreting the estimates.",
             "",
         ]
     if manifest["history_only"]:
         lines += [
-            "**Somente relatórios históricos do Stieger. A replicação externa está pendente.**",
+            "**Historical Stieger results only. External replication is pending.**",
             "",
         ]
     lines += [
-        "## Contrastes por base",
+        "## Contrasts by dataset",
         "",
-        "| Base | Medida | n | Estimativa [IC 95%] | p de Holm |",
+        "| Dataset | Measure | n | Estimate [95% CI] | Holm p |",
         "|---|---|---:|---:|---:|",
     ]
     for row in tables["statistics"]:
         if row["contrast"] not in inference.EFFECTS:
             continue
         label = LABELS[inference.EFFECTS.index(row["contrast"])]
-        p = fig._p(row["p_holm"]).removeprefix("= ")
+        p = _p(row["p_holm"]).removeprefix("= ")
         lines.append(
             f"| {NAMES[row['dataset']]} | {label} | {row['n']} | {_interval(row)} | {p} |"
         )
     lines += [
         "",
-        "A compara a BACC do banco completo e a do banco sem beta, após calibração. B relaciona a lateralização central de beta na sessão de treino à BACC de banda larga nas visitas de teste. C compara a BACC com e sem translação. A regressão logística permite obter as mesmas decisões ajustando o limiar.",
+        "A compares calibrated balanced accuracy (BACC) with and without beta. B relates training-day central beta lateralization to calibrated test-day broadband BACC. C compares shifted and original BACC. For logistic regression a change in threshold reproduces the shift.",
         "",
-        "Os intervalos são pontuais, por participante. Os seis testes planejados de OpenBMI e BCI IV 2a formam uma família de Holm. Stieger S3 e S5 orientaram as hipóteses. As estimativas dessa etapa e das bases complementares são descritivas. Um traço indica indisponibilidade. Não há média geral entre protocolos.",
+        "Pointwise confidence intervals resample participants. The six planned OpenBMI and BCI IV 2a tests form one Holm family. Stieger S3 and S5 informed the hypotheses. Their results and complementary datasets are descriptive. A dash indicates missing or untested quantities. Protocols remain separate.",
         "",
-        "A BACC mede a identificação da mão instruída. O controle do cursor é avaliado separadamente.",
+        "BACC measures instructed hand identification. Cursor control is a separate outcome.",
     ]
     if "bnci2a" in manifest["public_sites"]:
         lines += [
             "",
-            "Em 2a, a calibração inclui as quatro classes e a avaliação binária é condicional aos alvos de mão.",
+            "In 2a all four targets enter calibration. Binary evaluation uses hand targets only after scoring.",
         ]
     if "bnci2b" in manifest["public_sites"]:
         lines += [
             "",
-            "Em 2b, as condições com e sem feedback estão separadas. A presença de feedback coincide com a ordem das sessões.",
+            "In 2b the two feedback conditions coincide with session order.",
         ]
     if any(r["dataset"] == "ma2022" for r in tables["performance"]):
-        lines += ["", "O Ma2022 é offline, sem linha de base para ERD/ERS."]
+        lines += ["", "Ma2022 is offline and lacks an ERD/ERS baseline."]
     if tables["performance"]:
         lines += [
             "",
-            "## Identificação da mão (%)",
+            "## Hand identification (%)",
             "",
-            "| Base | BACC original | BACC calibrada | AUC calibrada | Acerto direita | Acerto esquerda |",
+            "| Dataset | Raw BACC | Calibrated BACC | Calibrated AUC | Right recall | Left recall |",
             "|---|---:|---:|---:|---:|---:|",
         ]
         for site in inference.ORDER:
@@ -198,21 +206,21 @@ def _summary(tables, manifest):
                     "| "
                     + NAMES[site]
                     + " | "
-                    + " | ".join(fig._num(x) for x in numbers)
+                    + " | ".join(_num(x) for x in numbers)
                     + " |"
                 )
         lines += [
             "",
-            "Médias por pessoa do modelo de banda larga nas mesmas tentativas de teste. A translação ajusta o limiar e preserva a ordenação dos escores dentro de cada visita.",
+            "Participant means for the broadband model on matched test trials. Translation changes the threshold and preserves ranking within visits.",
         ]
     if manifest["temporal_validation"]:
         lines += [
             "",
-            "## Validação temporal do Stieger",
+            "## Stieger temporal validation",
             "",
-            "O modelo de S5 permanece fixo para S7–S11. Cada sessão tem sua própria calibração sem rótulos. A média por pessoa usa todas as sessões disponíveis. A, B e C formam uma família de Holm separada. Trata-se de seguimento das mesmas pessoas.",
+            "The S5 model stays fixed for S7–S11 with separate unlabeled calibration per visit. Each participant contributes one mean across available visits. A–C form a separate Holm family in returning participants.",
             "",
-            "As correlações descritivas abaixo comparam mudanças desde S5 na lateralização central dos três primeiros blocos e no acerto do cursor dos três últimos. Cada pessoa contribui com um par de mudanças médias.",
+            "Descriptive correlations compare changes from S5 in early central lateralization (first three runs) and late cursor accuracy (last three runs). Each participant contributes one pair of mean changes.",
             "",
         ]
         for r in tables["statistics"]:
@@ -221,9 +229,9 @@ def _summary(tables, manifest):
     if any(r["trained_on"] != r["dataset"] for r in tables["transfer_statistics"]):
         lines += [
             "",
-            "## Transferência de um modelo entre bases",
+            "## Cross-dataset transfer",
             "",
-            "| Treino → teste | n | BACC − 50% [IC 95%] | p de Holm |",
+            "| Train → test | n | BACC − 50% [95% CI] | Holm p |",
             "|---|---:|---:|---:|",
         ]
         for r in tables["transfer_statistics"]:
@@ -231,20 +239,20 @@ def _summary(tables, manifest):
                 r["contrast"] == "external_minus_chance"
                 and r["trained_on"] != r["dataset"]
             ):
-                p = fig._p(r["p_holm"]).removeprefix("= ")
+                p = _p(r["p_holm"]).removeprefix("= ")
                 lines.append(
                     f"| {NAMES[r['trained_on']]} → {NAMES[r['dataset']]} | {r['n']} | {_interval(r)} | {p} |"
                 )
         lines += [
             "",
-            "O eixo beta usa sete sensores comuns e exclui a base de destino do ajuste supervisionado. Só as 16 primeiras tentativas do destino calibram a referência sem rótulos. A inferência é condicional ao modelo treinado. As duas direções entre OpenBMI e 2a formam outra família de Holm. Em transfer.csv também há modelos individuais, combinações e exclusão de cada participante do treino coletivo na própria base.",
+            "Seven-channel beta transfer excludes the target dataset from supervised fitting. The first 16 test trials calibrate the reference without labels. Inference conditions on fitted directions. Both directions between OpenBMI and 2a form a separate Holm family. See transfer.csv for personal, hybrid and within-site leave-one-person-out estimates.",
         ]
     if tables["stieger/longitudinal"]:
         lines += [
             "",
-            "## Stieger · S1 a S5",
+            "## Stieger · S1–S5",
             "",
-            "| Desfecho | Preditor | Pessoas | Visitas | Coeficiente [IC 95%] |",
+            "| Outcome | Predictor | People | Visits | Coefficient [95% CI] |",
             "|---|---|---:|---:|---:|",
         ]
         for r in tables["stieger/longitudinal"]:
@@ -253,24 +261,24 @@ def _summary(tables, manifest):
             )
         lines += [
             "",
-            "Modelos exploratórios com intercepto aleatório por pessoa, estimados por REML. A inclinação por sessão usa a numeração original. Os preditores de lateralização são centrados na pessoa, com ajuste pela média pessoal e pela sessão. As variáveis de potência de overnight usam log natural sem linha de base. Os intervalos de Wald são aproximados. Não se pode atribuir a tendência ao treino.",
+            "Exploratory random-intercept models use REML and original session numbers. Lateralization is person-centered with adjustment for session and person mean. Overnight power uses natural logs without baseline subtraction. Wald intervals are approximate. Practice effects cannot be inferred causally.",
         ]
-    lines += ["", "## Auditoria", ""]
+    lines += ["", "## Provenance", ""]
     for k, item in manifest["history"].items():
         lines.append(
-            f"- {k}.zip · {item['n']} participantes · importado sem refazer a análise."
+            f"- {k}.zip · {item['n']} participants · imported from the original analysis."
         )
     if "mechanisms" not in manifest["history"]:
         lines.append(
-            "- Sem mechanisms.zip, os três contrastes históricos S3 → S5 ficam indisponíveis."
+            "- Without mechanisms.zip the three historical S3 → S5 contrasts are unavailable."
         )
     if "transfer" not in manifest["history"]:
-        lines.append("- O relatório coletivo nativo do Stieger não foi importado.")
+        lines.append("- Native Stieger transfer was unavailable.")
     lines.append(
-        "\nConsulte coverage.csv para ausências e manifest.json para as versões e os parâmetros. O protocolo está em docs/replication.md. O MI-12 e a sessão 6 do Stieger ficaram fora da análise."
+        "\nSee coverage.csv for missing data, manifest.json for versions and parameters and docs/replication.md for the protocol. MI-12 and Stieger S6 were excluded."
     )
     if not manifest["temporal_validation"]:
-        lines.append("S7 a S11 permanecem reservadas.")
+        lines.append("S7–S11 remain reserved.")
     return "\n".join(lines).encode()
 
 

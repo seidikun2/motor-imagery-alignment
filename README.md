@@ -1,27 +1,47 @@
-# motor-imagery-alignment
+# Hand motor imagery across sessions and datasets
 
-Can EEG distinguish imagined left and right hand movements across days, people and tasks? The studies compare individual and shared representations under explicit calibration budgets.
+Does a shared beta decoder transfer to another dataset? Does motor lateralization track later performance? Is the instructed hand already predictable before its cue?
 
-## Run v0.9.0
+## Start with the study package
 
-Install [uv](https://docs.astral.sh/uv/) and use Python 3.11–3.13 (tested on 3.12). From the repository root, install the locked environment and run the offline tests.
-
-```sh
-uv sync --locked
-uv run --locked python -m unittest discover -s tests -v
-```
-
-### Cross-dataset replication in one command
-
-For a single Linux run with automatic downloads, use an external directory for the new datasets. Leave the existing Stieger reports in `results/stieger/`. See the [study guide in Portuguese](docs/replication.md) and [direct download links by subject](docs/downloads.md).
+Use [uv](https://docs.astral.sh/uv/) with Python 3.11–3.13 from this repository. For a completed development run, rebuild the figures and all available result tables without opening EEG files.
 
 ```sh
-bash scripts/replicate.sh "/path/to/mi-replicacao" --download --stieger "/path/to/dados_stieger" --bridge-stieger
+uv run --locked python -m mi_alignment.paper
 ```
 
-This imports available Stieger ZIPs and compares beta ablation, motor lateralization and unlabeled calibration across OpenBMI and BCI IV 2a. BCI IV 2b provides complementary feedback conditions. The command fills in the native Stieger transfer study if missing. The seven-channel transfer model needs new features from Stieger S3 and S5. To rely on completed Stieger ZIPs alone, leave out both Stieger options. Omit `--download` for local files only.
+Extract **`results/study.zip`** into a new folder. Keep the workbook private.
 
-**Temporal validation is opt-in.** Only `--validate-stieger` together with `--stieger` opens all available S7–S11 in a single batch with the decoder fixed at S5. S6 and MI-12 remain unused. Repeat the same command after an interruption. Start with `README.md` and `figures/comparison.pdf` in `results/replication/report.zip`.
+| Open | Purpose |
+|---|---|
+| **Study.html** | Three questions, figures and interpretations. Works offline. Print the main page to PDF or save editable SVGs. |
+| **Figures.pptx** | One figure per slide. Ungroup the plot to edit labels, colors, points and lines in PowerPoint or Impress. |
+| **Results.xlsx** | Index, reading guide, source hashes and numerical tables. The summary tables appear first. Participant-level data follow. |
+
+The default input is `results/replication/report.zip` with both primary datasets and native Stieger transfer. Put earlier archives in `results/stieger/`. The package lists missing sources. It rejects partial runs, simulated historical reports, inconsistent archives and temporal validation. See [protocol, file names and data sources](docs/replication.md).
+
+## Next analysis · cue timing and trial order
+
+Run this once with the two external data directories. It checks the original accuracy, tests pre-cue decoding and compares trials within runs and previous targets. It uses only OpenBMI, BCI IV 2a and the Stieger development visits recorded in the report. No new downloads or parameter sweeps are needed.
+
+```sh
+uv run --locked python -m mi_alignment.paper --audit "/path/to/mi-replicacao" "/path/to/dados_stieger"
+```
+
+Read **`results/study-audit.zip`**. The first page retains the original results. The timing supplement reports the new controls. Repeating the command resumes local participant checkpoints. The output ZIP is regenerated, so edit an extracted copy. Keep raw recordings, local checkpoints, and individual results outside version control.
+
+## Reproduce from source
+
+New to the study? Start with the [replication protocol](docs/replication.md) and [dataset links](docs/downloads.md). The historical Stieger studies are listed below. Run the offline software tests with `uv run --locked python -m unittest discover -s tests -v`.
+
+| Code | Responsibility |
+|---|---|
+| [paper](src/mi_alignment/paper) | `evidence.py` checks archives and computes additional estimates. `audit.py` tests timing. `figures.py`, `page.py` and `workbook.py` publish the results. |
+| [replication](src/mi_alignment/replication) | Readers, participant models, cross-dataset inference and source reports. |
+| [Stieger](docs/stieger.md) | [Trajectories](docs/profiles.md), [longitudinal models](docs/longitudinal.md), [model screening](docs/overnight.md), [replay](docs/s3-s5.md), [mechanisms](docs/mechanisms.md) and [transfer](docs/transfer.md). |
+
+<details>
+<summary>Earlier experiments, original commands and dataset conventions</summary>
 
 ### Stieger 2021 · shared beta representation across people and tasks
 
@@ -193,3 +213,5 @@ The ZIP contains a short README, manifest, sessions.csv (one row per pseudonym, 
 The primary contrast is rotation minus translation in BA percentage points at PCA 8, budget 16, own suffix. Other contrasts measure total gain over identity, rotation versus target LR, identity versus full identity and rotation gain versus full rotation gain. Common-suffix budget contrasts subtract budget 16 from 8 or 32. Each difference uses the intersection of eligible person-days across all terms. Average days within each person, then weight people equally. Absolute BA uses each method's available observations. Divide worse_people and worse_days by participants and days for deterioration frequencies. Exploratory percentile intervals resample participant means with replacement 2,000 times (seed 2022). No retrospective dimension selection.
 
 The demonstration generates 64 balanced trials per day with noisy 11 Hz spatial patterns and day drift. Separate tests check pure noise and a class-dependent brief transient without simulated motor activity. Strong decoding may reflect consistent artifacts. Nothing here establishes cortical origin, equivalent thoughts, learning, plasticity or causal feedback effects.
+
+</details>

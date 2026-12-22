@@ -1,100 +1,80 @@
-# Replicação entre bases de EEG
+# Hand imagery EEG · replication and study package
 
-O estudo separa três perguntas. Retirar a banda beta reduz a discriminação das mãos? A lateralização de beta no treino se associa ao desempenho em outra sessão? Quanto se ganha calibrando o modelo com 16 tentativas sem rótulo?
+## Build from completed results
 
-Uma análise adicional mede quanto se transfere de um modelo ajustado em outra base. A validação temporal do Stieger tem uma opção própria. O MI-12 permanece fora deste protocolo.
+From the repository root, run `uv run --locked python -m mi_alignment.paper`. This reads the development archives without rerunning the signal processing. Override the input file with `--report PATH`, the historical directory with `--reports DIR` and the destination with `--output FILE.zip`. The default destination is `results/study.zip`.
 
-## Uma execução
+The study package requires a verified `results/replication/report.zip` with OpenBMI, BCI IV 2a and the native Stieger transfer study. It preserves the original statistical families. The extra paired differences and spatial comparisons are exploratory. Each participant contributes once per condition. Several studies reuse the same people.
 
-Na raiz de **motor-imagery-alignment**, com o HD montado e o [uv](https://docs.astral.sh/uv/) instalado, informe uma pasta de destino fora do Git e o diretório que contém os MAT do Stieger.
+| File in `results/stieger/` | Evidence retained |
+|---|---|
+| `full.zip`, `profiles.zip` | Standalone historical model screening and early trajectories through S4. These predate the replication manifest. |
+| `overnight.zip` | S1–S5 visits, runs, participant changes, model grids and transfer contrasts. |
+| `s3-s5.zip` | Pre-feedback replay, ERD/ERS profiles, geometry, projection and time course. |
+| `mechanisms.zip` | Forecasts, band ablations, classifier and calibration controls. |
+| `transfer.zip` | Full-montage Stieger transfer, including donor folds and temporal generalization. Four core tables are already in the replication archive. |
 
-```bash
-bash scripts/replicate.sh "/caminho/mi-replicacao" --download --stieger "/caminho/dados_stieger" --bridge-stieger
+All available CSV tables are indexed in `Results.xlsx`. Identical CSVs share a sheet and retain a separate index link for each source. `E sources` records SHA-256 digests, commit IDs where available, missing archives and embedded subsets. Historical inputs linked in the replication manifest must match its hashes. The earlier standalone reports have weaker provenance. The source ZIPs remain the precision and version record. Separate the simulated controls permanently. The package deliberately omits trial waveforms, fitted weights and local paths.
+
+Open `Study.html` in a browser. Use the links or press Tab to navigate. Each SVG keeps editable text. Use **Print** at 100% on A4 without browser headers for the one-page summary. The slides contain grouped drawing objects and labels. Editing them does not recalculate statistics. To change the data, regenerate from a verified report. The generated workbook includes pseudonymous participant records.
+
+### Reading the three questions
+
+1. **Generalization.** Can a beta direction fit in one dataset discriminate instructed hands in another? The two primary directions share seven sensors. Each histogram shows the fraction of target participants per five-point accuracy bin. The 50% line denotes chance.
+2. **Physiology.** Does removing beta reduce individual accuracy, and does central beta lateralization track later decoding? Both tests use individual models. The separate post hoc spatial check relates day 1 physiology to the external decoder. Its C3/C4 and O1/O2 correlations use identical resampled people, with ranks recomputed in each draw. BCI IV 2a lacks O1/O2.
+3. **Timing.** Is the instructed hand predictable before cue onset? The original [Stieger model](transfer.md) uses its native montage and other participants’ available S1–S4 visits. The paired plot orders S5 participants by post-cue minus pre-cue BACC. Neither that difference nor a spatial correlation isolates a causal motor contribution.
+
+For the additional personal and hybrid comparisons use `E estimates`. BACC is balanced accuracy in percent, the mean of left and right recall. Differences use percentage points (pp). Positive hybrid contrasts favor the equal mixture. A positive contrast against one baseline does not imply a benefit over the other.
+
+## Cue timing audit
+
+```sh
+uv run --locked python -m mi_alignment.paper --audit "/path/to/mi-replicacao" "/path/to/dados_stieger"
 ```
 
-Esse comando baixa apenas os MAT ausentes de OpenBMI, 2a e 2b. São 144 arquivos, com gravações contínuas grandes, em especial no OpenBMI. Confira o espaço disponível no HD antes de iniciar. Deixe o terminal aberto. O script tenta inibir a suspensão do Linux durante a execução.
+The result is `results/study-audit.zip`. This is a focused sensitivity analysis motivated by the original Stieger control. No session or model is selected by its performance.
 
-Para **incluir a validação temporal** no mesmo lote, acrescente `--validate-stieger` antes de iniciar. Essa opção abre S7 a S11 pela primeira vez se estiverem disponíveis. Use-a depois de fixar o protocolo e a composição da amostra. Sem a opção, nem o inventário procura essas sessões. Em todos os casos S6 fica de fora.
+- **Cohort.** Reuse the participant roster in the report. Use native leave-one-person-out Stieger and the two directions between OpenBMI and BCI IV 2a. Hold out the entire target dataset in the latter two directions. Fit one normalized direction per donor after averaging available training days. A new run must reproduce the archived post-cue BACC for each participant, and the original pre-cue BACC in Stieger, within 10⁻⁷ pp. A mismatch stops publication.
+- **Timing.** Independently fit beta classifiers in [−1.5, 0) and [0.5, 2) s. Forward filtering starts at −2 s. The pre-cue input ends strictly before the cue. Qualify external pre-cue segments independently of later samples. Native Stieger requires all LR trials to be complete, as in the original sample. Check its time grid and run order. File order and event timing remain assumptions about acquisition.
+- **Matching.** Calibrate each model separately with its first 16 eligible test trials. Predict all suffix trials before restricting scoring to hand targets. Match original trial indices across windows for paired differences. In 2a feet and tongue retain their places in the stream. Never bridge run boundaries. OpenBMI has one labeled phase per day, so within-phase run effects cannot be separated.
+- **Sequence.** A switch rule predicts the opposite of the previous hand. A second diagnostic scores pre-cue predictions against the previous hand. Both require two adjacent hand targets. Neither supplies previous labels to the EEG model. Average BACC equally over run × previous-target strata containing both current hands. Compare this with marginal BACC on the identical eligible rows. Record trial counts, retained strata and missing results per participant. Conditioning can reduce precision and cannot exclude longer-range sequencing, cue timing errors or nonmotor signals.
+- **Inference.** The three pre-cue BACC minus 50% tests form a separate Holm family. The Stieger estimate reuses the discovery observation. This is a diagnostic analysis. Other audit contrasts use descriptive paired intervals. The template is fixed, as in the original negative control. `A statistics` and `A participants` contain all audit results. No result authorizes automatic access to S6–11 or MI-12.
 
-### O que é reaproveitado
+Repeat after interruption to reuse `results/study-audit.parts`. It contains private projections and labels. Inputs are tracked by path, size, modification time and software version. Replacing a file while preserving these attributes can defeat cache invalidation. In that case select a new output name. Keep the drive mounted and the computer awake.
 
-O script procura os seguintes arquivos em `results/stieger/`. Se eles estiverem juntos em outra pasta, use `--reports "/outra/pasta"`. Os ZIPs podem ficar fechados.
+## Generate a replication archive
 
-| Relatório existente | Uso |
-|---|---|
-| `mechanisms.zip` | Pares S3 → S5, ablações de frequência, sinal fisiológico de S3, classificadores e controles de calibração. É a referência para os três contrastes. |
-| `s3-s5.zip` | Cosseno do contraste entre mãos e indicadores de EEG e cursor. As previsões de referência são conferidas contra `mechanisms.zip` nos participantes em comum. |
-| `overnight.zip` | Visitas disponíveis entre S1 e S5, incluindo sessões pares quando existirem, para o modelo longitudinal. Substitui os recortes menores de perfis. |
-| `transfer.zip` | Resultados da transferência nativa do Stieger entre pessoas e entre tarefas, com S1–S4 para treino e S5 para teste. |
+```bash
+bash scripts/replicate.sh "/path/to/mi-replicacao" --download --stieger "/path/to/dados_stieger" --bridge-stieger
+```
 
-A importação confere o formato, a separação de sessões, o inventário e a integridade dos arquivos. No formato legado de `overnight.zip`, o programa reconstrói as tabelas derivadas e admite diferenças numéricas de 10⁻¹² apenas nas inclinações de trajetória. Os relatórios sem simulação precisam manter os nomes acima. Os arquivos `*-simulation.zip` ficam separados. Os estudos repetidos da mesma pessoa não aumentam o tamanho amostral.
+The Linux launcher can inhibit sleep and writes `results/replication/run.log`. Omit `--download` to use only local files. Automatic downloads request missing MAT files sequentially. Check storage before downloading [all 144 files](downloads.md). Keep the original filenames. Existing files are preserved. An interrupted download restarts that file after verifying its size when available, MATLAB header and expected variable. After two failed requests the study continues with local pairs and other sites.
 
-- `--stieger` permite completar o estudo nativo de transferência se `transfer.zip` faltar. O código original reaproveita `transfer.parts` compatível. Um relatório válido já concluído é tratado como um retrato da amostra registrada. Se só houver relatórios antigos, a transferência nativa é um cálculo novo. As varreduras anteriores não são relançadas.
-- `--bridge-stieger` permite comparar direções beta em sete canais comuns. Os ZIPs dos estudos anteriores não contêm os dados necessários para esse ajuste. Na primeira execução, esta etapa lê S3 e S5 dos pares disponíveis. Se houver validação temporal no mesmo comando, ela compartilha a leitura de S5 desta etapa.
-- Para usar **apenas ZIPs** do Stieger na replicação externa, omita `--stieger`, `--bridge-stieger` e `--validate-stieger`. A transferência direta entre OpenBMI e 2a continua disponível. Para consolidar exclusivamente relatórios já prontos, `bash scripts/replicate.sh --history-only` gera `results/replication/stieger-summary.zip`.
-- `--ma2022 "/pasta/Ma2022"` inclui a base complementar se os EDF estiverem acessíveis. Consulte o [guia de acesso](../README.md#ma2022--left-and-right-hand-imagery). Arquivos protegidos exigem o procedimento dos autores. Não é preciso baixar novamente o arquivo do Figshare.
-
-### Dados externos
-
-[Lista dos 144 links diretos por participante](downloads.md). As URLs seguem os leitores do MOABB. Para usar arquivos já baixados, omita `--download`. O comando detecta as pastas da tabela. Para limitar as bases públicas, use, por exemplo, `--datasets openbmi bnci2a`. Mantenha os nomes dos arquivos, sem extrair seus conteúdos nem converter para GDF.
-
-| Diretório dentro da raiz externa | Arquivos | Protocolo |
+| External directory | Recordings | Use |
 |---|---|---|
-| [OpenBMI/](https://gigadb.org/dataset/100542) | `sess01_subj01_EEG_MI.mat` até `sess02_subj54_EEG_MI.mat`, 108 arquivos | As duas fases de treino offline rotuladas, dia 1 → dia 2. Aceita também `OpenBMI/session1/s1/…` e as demais subpastas originais. |
-| [001-2014/](https://lampx.tugraz.at/~bci/database/001-2014/) | `A01T.mat` e `A01E.mat` até 09, 18 arquivos | BCI IV 2a. Treino T, avaliação E. As quatro classes entram no fluxo de calibração e previsão. A pontuação considera apenas os alvos de mão. |
-| [004-2014/](https://lampx.tugraz.at/~bci/database/004-2014/) | `B01T.mat` e `B01E.mat` até 09, 18 arquivos | BCI IV 2b. Sessões 1 → 2 sem feedback. Sessões 3 → 4 e 3 → 5 com feedback. A ordem das sessões confunde a comparação de condições. |
+| [OpenBMI/](https://gigadb.org/dataset/100542) | `sess01_subj01_EEG_MI.mat` through `sess02_subj54_EEG_MI.mat`, 108 files. Original `session1/s1/` layout also accepted. | Labeled offline training blocks on day 1 → day 2. |
+| [001-2014/](https://lampx.tugraz.at/~bci/database/001-2014/) | `A01T.mat` and `A01E.mat` through 09, 18 files | BCI IV 2a, T → E. Calibrate and predict all four targets. Score only hands. |
+| [004-2014/](https://lampx.tugraz.at/~bci/database/004-2014/) | `B01T.mat` and `B01E.mat` through 09, 18 files | BCI IV 2b. S1 → S2 without feedback, S3 → S4 and S3 → S5 with feedback. Feedback is confounded by order. |
 
-Os testes de software usam arquivos artificiais nos formatos documentados. A rede do ambiente de desenvolvimento impediu baixar amostras reais dessas três bases. Os leitores verificam dimensões, canais, eventos e frequências, e registram falhas por participante. Confira `coverage.csv` e `visits.csv` antes de interpretar estimativas. URLs, disponibilidade e permissões de uso dependem dos respectivos provedores.
+Use `--datasets openbmi bnci2a` to restrict the public datasets to the primary pair. `--ma2022 DIR` accepts accessible EDF files after the [authors’ access process](../README.md#ma2022--left-and-right-hand-imagery). Ma2022 uses the first 2 s of processed imagery, day 1 → available days 2–4 in file order. ERD/ERS baseline and online timing are unavailable.
 
-### Interrupções e falhas
+Existing mechanisms, replay, overnight and transfer ZIPs are verified. The overnight audit allows 10⁻¹² numerical differences in trajectory slopes. `--stieger` runs native transfer if missing. `--bridge-stieger` computes the seven-channel representation for S3 and S5. Omit both to reuse only Stieger ZIPs. `bash scripts/replicate.sh --history-only` creates `results/replication/stieger-summary.zip`.
 
-Repita **o mesmo comando**. Os downloads são sequenciais. Cada arquivo novo é publicado depois da conferência do tipo de arquivo, tamanho quando informado e nome da variável MATLAB. Uma interrupção no meio de um arquivo reinicia esse arquivo. Um arquivo já presente não é sobrescrito automaticamente. Para um MAT danificado, mova o arquivo indicado para fora do diretório de entrada antes de retomar. Uma falha de download após duas tentativas interrompe os pedidos daquela base e permite prosseguir com os pares locais e as demais bases.
+Repeat the command to reuse `participants.parts`. A verified identical run exits before opening EEG. Processing errors produce `partial-*.zip` with a nonzero exit if usable data remain. Missing manually selected files flag a partial run. Check `coverage.csv`, `visits.csv` and `manifest.json`, fix the inputs and repeat. Earlier successful reports are archived by signature. Keep checkpoints and logs private.
 
-O progresso aparece em `results/replication/run.log`. Os resultados individuais ficam em `results/replication/participants.parts`, indexados por versão do processamento, dependências, caminho, tamanho e data de modificação dos arquivos. Sobrescrever o conteúdo preservando tamanho e data pode enganar essa verificação. Alterar apenas o texto do relatório ou as figuras não invalida a extração. Se uma base for acrescentada, as comparações entre bases são recalculadas a partir das projeções locais. Um ZIP verificado com a mesma assinatura encerra a execução sem reabrir o EEG.
+**Separate temporal validation.** Only after freezing the protocol, `--validate-stieger` with `--stieger` opens available S7–S11 visits. Use a separate `--output` directory. S6 and MI-12 stay excluded. Fit on S5, recalibrate separately per visit, and average follow-ups within participant. Changes in early lateralization (first three runs) and late cursor accuracy (last three) are descriptive. Selective follow-up limits interpretation.
 
-Falhas de processamento produzem `partial-*.zip` quando há entradas utilizáveis, com saída diferente de zero. Um subconjunto manual incompleto também recebe o aviso de execução parcial no relatório. A ausência de sessões de seguimento do Stieger é registrada por pessoa, sem imputação. Um relatório anterior bem-sucedido é arquivado com um sufixo ao atualizar a análise. Não compartilhe os arquivos `.parts` ou os logs. Eles podem conter projeções, rótulos por tentativa ou caminhos locais.
+## Signal processing and statistics
 
-## Contrastes e critérios fixos
+- Right = 1, left = 2. OpenBMI uses `EEG_MI_train`, `y_dec` and `t` directly at 1,000 Hz following MOABB. BNCI uses one-based `trial` indices and cues at +2 s (2a) or +3 s (2b) at 250 Hz, reversing hand codes. Remove three EOG channels. The 2b montage is bipolar.
+- Preserve trial order and native reference. Reject incomplete, constant or nonfinite [−2, 2) s inputs. Retain retrospective artifact flags without selecting trials by them. Each trial starts a fourth-order causal Butterworth filter and eighth-order 55 Hz low-pass. Estimate OAS covariance over [0.5, 2) s. Use 250 Hz for external recordings and the seven-channel bridge, 200 Hz for native Stieger.
+- Individual models fit a Riemannian reference, tangent features, standardization, unwhitened PCA (up to 16 nonzero components) and L2 logistic regression (C = 1) on the source. Compare 5–8, 8–13, 13–30 and 30–35 Hz together against a refit excluding beta. Removal also changes the PCA inputs. Compare 5–35 Hz translation with original predictions on trials 17 onward. For logistic regression translation is a threshold shift. Inspect AUC and each hand’s recall. Contrast cosine is measured after scoring.
+- Relate source-day central beta lateralization to calibrated broadband test BACC. Compute 10 log₁₀(active / baseline) in dB using one-second Hann windows starting at +0.75 and −1.5 s, rounding down to the sampling grid. Average ipsilateral minus contralateral changes equally across hands. Positive values are compatible with stronger contralateral suppression. Inspect mu and O1/O2 controls where available.
+- Shared directions use FC1, FC2, C3, Cz, C4, CP1 and CP2. Symmetrically whiten OAS covariances relative to their mean, take the matrix log and center tangent vectors. Only 16 unlabeled trials set target references. Average unit directions from balanced, zero-intercept logistic regressions and renormalize. Combine personal and shared margins equally. Shared sensor names do not guarantee equivalent references or common cortical sources.
+- The exploratory Stieger S1–S5 random-intercept analysis uses REML, original visit numbers and at least two observations per outcome. Late cursor models include person-mean lateralization and within-person deviations. Overnight power uses natural logs without a baseline. Wald intervals are approximate. These slopes cannot establish a practice effect.
+- Average within participant and condition before inference. Use 10,000 bootstrap samples of people for pointwise percentile intervals, reranking for correlations. Native primary intervals jointly resample donor and recipient roles. Other transfer intervals condition on fitted directions. Two-sided sign flips assume symmetric participant differences. Spearman tests permute participants. Enumerate up to 49,999 assignments, otherwise use Monte Carlo with a plus-one correction. Fewer than three observations or constant ranks preclude testing.
+- Separate Holm families cover six individual-model tests (three per primary site), two cross-dataset directions, three optional temporal tests, and the timing controls above. Stieger S3 → S5, 2b and Ma2022 are descriptive in the replication. Intervals are pointwise. Lack of significance cannot establish equivalence.
 
-1. **Contribuição de beta.** Diferença pareada de BACC em pontos percentuais (pp) entre o banco completo e o mesmo banco sem 13–30 Hz. As faixas são 5–8, 8–13, 13–30 e 30–35 Hz. Cada modelo é ajustado no treino e calibrado da mesma forma no teste. Uma diferença positiva indica perda ao remover beta. Retirar uma banda também muda a dimensão de entrada e a PCA.
-2. **Fisiologia e classificação.** Correlação de Spearman entre a lateralização de beta em C3/C4 no treino e a BACC de banda larga calibrada no teste. Para cada mão, estima-se 10 log₁₀ da razão de potência entre tarefa e linha de base, separadamente em cada hemisfério. Calcula-se ipsilateral menos contralateral, com o mesmo peso para as mãos. A linha de base vai de −1,5 a −0,5 s e a tarefa de +0,75 a +1,75 s em relação à pista. Usam-se janelas de Hann de um segundo, com início arredondado para baixo na grade amostral. Valores positivos são compatíveis com supressão contralateral relativamente maior. Também se observam mu (8–13 Hz) e O1/O2 quando disponíveis. A associação pode refletir a pista visual ou artefatos e não identifica uma fonte cortical.
-3. **Calibração.** Diferença pareada entre a BACC após translação e a original em 5–35 Hz. As primeiras 16 tentativas válidas de cada visita ajustam uma média sem rótulos. Todas as condições são avaliadas a partir da 17ª na mesma sequência. Na regressão logística, a translação equivale a alterar o limiar. O código verifica as margens e decisões. AUC e acertos por mão ajudam a distinguir discriminação de viés de resposta.
+## Sources
 
-### Processamento local
-
-- A unidade é o participante. O modelo usa direita = 1 e esquerda = 2. O OpenBMI fornece `EEG_MI_train`, EEG a 1.000 Hz, `t` diretamente como índice da pista segundo o leitor do MOABB e `y_dec`. A fase online fica fora. No BNCI, `trial` é um índice MATLAB iniciado em 1. A pista ocorre 2 s depois em 2a e 3 s depois em 2b, a 250 Hz. Os códigos das duas mãos são invertidos para a convenção do projeto. Os três canais de EOG são excluídos. O 2b tem três derivações bipolares e o feedback contínuo pode influenciar o EEG.
-- O fluxo usa somente o trecho [−2, +2) s. Descarta tentativas incompletas e sinais não finitos ou constantes. Preserva ordem, referência original e tentativas marcadas retrospectivamente como artefato. Filtra cada tentativa desde o início com Butterworth causal de ordem 4 e passa-baixas de ordem 8 a 55 Hz. Calcula covariâncias OAS em [0,5, 2) s. A grade tem 250 Hz nos novos dados externos e 200 Hz no teste temporal para reproduzir o processamento local do Stieger.
-- Referência riemanniana, espaço tangente, padronização, PCA sem branqueamento até 16 componentes de posto não nulo e regressão logística L2 com C = 1 usam apenas a origem. O cosseno de contrastes entre mãos é uma descrição após a classificação, calculada no espaço do treino. A análise é uma reprodução cronológica offline. O Ma2022 só fornece janelas de imagética já processadas. Usa os primeiros 2 s, treino no dia 1 e teste nos dias 2–4 disponíveis. A ordem é a do arquivo, sem estimativa de ERD/ERS ou inferência de tempo real.
-- No **Stieger S1–S5**, um modelo exploratório de intercepto aleatório por pessoa, estimado por REML, usa a numeração original das visitas de quem tem ao menos duas observações válidas por desfecho. Os modelos de acerto tardio incluem sessão, média pessoal do marcador e desvio do marcador em relação a essa média. Os intervalos de Wald são aproximados. A lateralização do relatório `overnight` mede log-potência sem linha de base.
-- Na **validação temporal opcional**, a mesma pessoa fornece S5 para treino e todas as visitas disponíveis de S7 a S11 para teste. O modelo de S5 fica fixo. A calibração recomeça a cada sessão. A primeira metade dos seis blocos fornece a lateralização inicial e a segunda fornece acerto tardio no cursor. As associações entre mudanças médias dessas medidas desde S5 são descritivas. O seguimento pode ser seletivo e as visitas de avaliação compartilham um treino. Não há atribuição causal à prática.
-
-### Direção compartilhada
-
-Usam-se FC1, FC2, C3, Cz, C4, CP1 e CP2 nessa ordem. A representação é beta a 250 Hz com covariância OAS, branqueamento simétrico pela média de covariâncias, matriz logarítmica e centralização. No teste, somente as primeiras 16 tentativas definem a referência. Cada pessoa fornece uma direção de norma unitária de regressão logística balanceada, sem intercepto. Os pesos da média normalizada de doadores são fixos. A base de teste inteira fica fora do ajuste supervisionado do modelo externo. Na própria base, exclui-se a pessoa avaliada. A combinação de escores pessoais e coletivos usa proporção 50/50. Os sensores têm nomes em comum, mas as referências, montagens e tarefas diferem. Um resultado acima do acaso mostra transportabilidade sob essa calibração. Não demonstra uma representação única ou ideal.
-
-### Inferência
-
-Calculam-se médias por participante dentro de cada condição antes da análise de grupo. A BACC é a média dos acertos das duas mãos. Participantes recebem pesos iguais. Os IC de 95% são percentis de 10.000 reamostragens de pessoas, com recálculo dos postos para correlações. Não se combinam tentativas de laboratórios diferentes como réplicas independentes.
-
-Os testes bilaterais usam inversão de sinais das diferenças pareadas sob simetria ou permutação de participantes para Spearman. Enumeram-se os rearranjos quando cabem em 49.999 amostras. Caso contrário usa-se Monte Carlo com correção de uma unidade. Abaixo de três pessoas ou com postos constantes, a inferência correspondente fica indisponível. O ajuste de Holm preserva as famílias planejadas.
-
-| Família | Comparações |
-|---|---|
-| Replicação externa | Três contrastes em OpenBMI e 2a, seis testes no total |
-| Validação temporal opcional | Os mesmos três contrastes em S5 → S7–S11 |
-| Transferência entre bases | BACC menos 50% em OpenBMI → 2a e 2a → OpenBMI, condicional aos modelos treinados |
-
-A descoberta S3 → S5, 2b, Ma2022 e os demais controles são descritivos na síntese. Os intervalos não têm ajuste simultâneo. Uma estimativa imprecisa não estabelece equivalência. Falta definir a menor diferença com relevância prática antes de selecionar hipóteses para o MI-12.
-
-## Ler o resultado
-
-Abra `results/replication/report.zip` e comece pelo `README.md` e por `figures/comparison.pdf`. A figura também está em PNG e SVG. Confira a situação da execução e a cobertura antes de usar os valores de p.
-
-- `performance.csv` contém médias de BACC, AUC e acerto por mão. `scores.csv` guarda os resultados de cada pipeline por participante e par de sessões.
-- `participants.csv`, `paired.csv` e `statistics.csv` separam os dados por pessoa, por par e os testes por base. `visits.csv` inclui cobertura e fisiologia das novas visitas.
-- `transfer.csv` e `transfer_statistics.csv` separam modelos externos, pessoais e combinados. `stieger/` inclui as tabelas históricas disponíveis e os modelos longitudinais.
-- `coverage.csv` e `manifest.json` identificam ausências, falhas, versões, sessões reservadas e assinaturas. Tabelas sem dados são omitidas. Os ZIPs contêm resultados individuais pseudonimizados, sem EEG bruto, rótulos por tentativa ou pesos ajustados. Trate-os como dados de pesquisa.
-
-### Fontes de protocolo
-
-[Lee2019_MI no MOABB](https://github.com/NeuroTechX/moabb/blob/11005f45a08af233bd97ac5379a432f967f2a8c7/moabb/datasets/Lee2019.py) · [Leitores de 2a e 2b](https://github.com/NeuroTechX/moabb/blob/11005f45a08af233bd97ac5379a432f967f2a8c7/moabb/datasets/bnci/bnci_2014.py) · [Eventos BNCI](https://github.com/NeuroTechX/moabb/blob/11005f45a08af233bd97ac5379a432f967f2a8c7/moabb/datasets/bnci/base.py) · [Stieger](stieger.md) · [Mecanismos](mechanisms.md) · [Transferência nativa](transfer.md) · [Ma2022](https://doi.org/10.1038/s41597-022-01647-1)
+[MOABB Lee2019_MI](https://github.com/NeuroTechX/moabb/blob/11005f45a08af233bd97ac5379a432f967f2a8c7/moabb/datasets/Lee2019.py) · [2a and 2b readers](https://github.com/NeuroTechX/moabb/blob/11005f45a08af233bd97ac5379a432f967f2a8c7/moabb/datasets/bnci/bnci_2014.py) · [BNCI events](https://github.com/NeuroTechX/moabb/blob/11005f45a08af233bd97ac5379a432f967f2a8c7/moabb/datasets/bnci/base.py) · [Stieger](stieger.md) · [Mechanisms](mechanisms.md) · [Native transfer](transfer.md) · [Ma2022](https://doi.org/10.1038/s41597-022-01647-1)

@@ -140,7 +140,7 @@ def _prepare(args, version):
                     "missing": " ".join(map(str, names)),
                 }
             )
-        print(f"{site} · {len(pairs)} participantes disponíveis", flush=True)
+        print(f"{site} · {len(pairs)} available participants", flush=True)
         if not pairs or (args.download and site in catalog.PUBLIC and missing):
             failures[site] = "no complete pairs" if not pairs else "incomplete download"
     return jobs, coverage, failures
@@ -228,7 +228,7 @@ def run(args):
     if not audit and (args.history_only or args.reports != Path("results/stieger")):
         raise ValueError("No compatible Stieger reports in --reports")
     if not audit:
-        print("Aviso · sem relatórios históricos do Stieger", flush=True)
+        print("No historical Stieger reports found", flush=True)
     jobs, coverage, failures = _prepare(args, version)
     if not jobs and not args.history_only:
         raise ValueError(
@@ -256,8 +256,8 @@ def run(args):
     if output.exists():
         old = report.verify(output)
         if old["signature"] == signature and not old["failures"]:
-            state = "parcial" if old["partial"] else "completo"
-            print(f"Relatório {state} verificado · {output}", flush=True)
+            state = "partial" if old["partial"] else "complete"
+            print(f"Verified {state} report · {output}", flush=True)
             return
     _compute(jobs, folder, tables, coverage, failures)
     if any(not _same_inputs(job) for job in jobs):
@@ -312,12 +312,12 @@ def run(args):
             os.link(output, archive)
         elif history.digest(output) != history.digest(archive):
             raise ValueError("Conflicting existing archived output")
-    print("Estatística por participante · figuras", flush=True)
+    print("Participant-level estimates and figures", flush=True)
     report.save(output, tables, meta, replace=bool(old))
-    print(f"{'Parcial' if meta['partial'] else 'Concluído'} · {output}", flush=True)
+    print(f"{'Partial' if meta['partial'] else 'Complete'} · {output}", flush=True)
     if failures:
         raise SystemExit(
-            f"Falhas em {', '.join(failures)}. Corrija a entrada e repita o comando."
+            f"Failures in {', '.join(failures)}. Correct the inputs and rerun the command."
         )
 
 

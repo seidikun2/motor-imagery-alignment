@@ -11,6 +11,8 @@ dependencies = [
     "threadpoolctl>=3",
     "edfio>=0.4.18",
     "mne>=1.12,<1.14",
+    "xlsxwriter>=3.2,<4",
+    "python-pptx>=1,<2",
 ]
 
 [build-system]

@@ -165,7 +165,7 @@ def reuse(folder):
         path = folder / (mode + ".zip")
         if not path.is_file():
             continue
-        print(f"Stieger · {path.name} · verificando", flush=True)
+        print(f"Stieger · {path.name} · verifying", flush=True)
         with zipfile.ZipFile(path) as z:
             m = json.loads(z.read("manifest.json"))
             if (
