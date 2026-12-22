@@ -1,0 +1,21 @@
+{
+    "workbench.colorCustomizations": {
+        "commandCenter.background": "#0369A1",
+        "commandCenter.foreground": "#FFFFFF",
+        "commandCenter.inactiveForeground": "#FFFFFF",
+        "commandCenter.activeBackground": "#0369A1",
+        "commandCenter.activeForeground": "#FFFFFF",
+        "commandCenter.border": "#0369A1",
+        "commandCenter.activeBorder": "#0369A1",
+        "commandCenter.inactiveBorder": "#0369A1",
+        "window.activeBorder": "#0369A1",
+        "window.inactiveBorder": "#0369A1",
+        "titleBar.border": "#0369A1",
+        "titleBar.activeBackground": "#0369A1",
+        "titleBar.activeForeground": "#FFFFFF",
+        "titleBar.inactiveBackground": "#064569",
+        "titleBar.inactiveForeground": "#FFFFFF",
+        "modernUI.shellBackground": "#0A1C28",
+        "modernUI.inactiveShellBackground": "#0A1319"
+    }
+}
