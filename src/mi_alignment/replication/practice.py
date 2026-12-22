@@ -366,7 +366,7 @@ def inference(rows, deltas, validation, records):
     return results
 
 
-def analyze(data, coverage, validation):
+def prepare(data, coverage, validation):
     records = {}
     for (s, p, d), record in data.items():
         if d not in (VALIDATION if validation else ()) and d not in range(1, 6):
@@ -383,6 +383,10 @@ def analyze(data, coverage, validation):
         records.update(pair)
     if not all(any(s == site and d == 1 for s, _, d, _ in records) for site in SITES):
         raise ValueError("Missing usable first visit")
+    return records
+
+
+def summarize(records, coverage, validation):
     rows = compare(records)
     deltas = changes(rows)
     return {
@@ -391,3 +395,7 @@ def analyze(data, coverage, validation):
         "Visits": rows,
         "Coverage": coverage,
     }
+
+
+def analyze(data, coverage, validation):
+    return summarize(prepare(data, coverage, validation), coverage, validation)

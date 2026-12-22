@@ -237,3 +237,9 @@ class PracticeTests(unittest.TestCase):
         cli.main([*args, "--validate-stieger"])
         with ZipFile(out) as z:
             self.assertIn(b"Temporal validation", z.read("Study.html"))
+        # No re-extraction, even with insufficient participants for donor selection.
+        with patch.object(periods, "extract", side_effect=AssertionError):
+            cli.main([*args, "--robustness"])
+        with ZipFile(out) as z:
+            self.assertIn(b"Post hoc checks", z.read("Study.html"))
+            self.assertIn(b"random groups", z.read("Study.html"))

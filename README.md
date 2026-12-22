@@ -22,6 +22,16 @@ Extract **`results/practice-validation.zip`** (`results/practice.zip` without va
 
 Read the [analysis protocol](docs/practice.md) before interpreting a change as learning. Earlier Stieger reports measured EEG **before** the cursor appeared. They cannot answer the active-control question.
 
+## Run the follow-up controls
+
+After temporal validation, run the three matched controls and the early-run forecast together.
+
+```sh
+uv run --locked python -m mi_alignment.paper --phases "/path/to/mi-replicacao" "/path/to/dados_stieger" --robustness
+```
+
+This includes the original comparisons and writes **`results/practice-robustness.zip`** separately. Leave `results/practice.parts/` in place. Unchanged recordings reuse trial features. No previous ZIP is needed. The controls compare full covariance with seven channel variances, pooled with personal decoding, and selected with equally sized random donor groups. The [forecast](docs/practice.md#exploratory-controls) asks whether beta adds useful information beyond early cursor performance. These checks reuse observed visits and are exploratory.
+
 ## Reproduce earlier work
 
 - `uv run --locked python -m mi_alignment.paper` rebuilds the earlier study from a verified `results/replication/report.zip` and available Stieger archives. It uses no raw recordings.
@@ -36,3 +46,4 @@ Read the [analysis protocol](docs/practice.md) before interpreting a change as l
 | Verify events, match windows and cache each visit | [periods.py](src/mi_alignment/replication/periods.py) and [readers.py](src/mi_alignment/replication/readers.py) |
 | Measure geometry, train decoders and compare participants | [practice.py](src/mi_alignment/replication/practice.py) |
 | Draw and publish the three questions | [training.py](src/mi_alignment/paper/training.py) and [paper](src/mi_alignment/paper) |
+| Check forecasts, matched features and donor pools | [forecast.py](src/mi_alignment/replication/forecast.py) and [controls.py](src/mi_alignment/replication/controls.py) |

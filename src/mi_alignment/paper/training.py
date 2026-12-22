@@ -4,8 +4,9 @@ from pathlib import Path
 
 import numpy as np
 
-from ..replication import periods, practice, software
+from ..replication import controls, periods, practice, software
 from . import page
+from . import validation as plots
 from .evidence import NAMES, Study
 from .figures import BLUE, GREEN, GRID, INK, MUTED, RUST, Panel, interval, num, pvalue
 
@@ -23,6 +24,21 @@ GUIDE = {
     "Change": "Changes subtract the source visit from the target. target_ fields are levels at the target. Follow-ups are averaged within person before inference.",
     "Tests": "pp = percentage points. rho = Spearman correlation. cos = cosine. Pointwise bootstrap limits and two-sided Holm-adjusted tests within named families.",
 }
+EXTRA_GUIDE = {
+    "Context": "Exploratory S5 to mean follow-up differences. Block cosine and hand distance use both halves of each visit. All attempts includes missing outcomes in the denominator.",
+    "Sensitivity": "Spearman rho for early beta vs. late cursor changes. Available uses all available follow-ups. Common requires S7, S9 and S11. Exploratory intervals only.",
+    "Prediction": "Mean absolute error in percentage points. Gains subtract the augmented error from the named comparator. Resample people and refit each model.",
+    "Forecasts": "Current = first three runs. Observed = last three runs. Predict the latter from S5 plus fitted change, excluding the recipient from training.",
+    "Controls": "Post hoc BACC differences. Full minus log variance, all donors minus personal, selected minus mean of random pools. Separate Holm family per contrast.",
+    "Pools": "Each random draw uses the same donor count as selection. Quantiles describe the random-pool distribution. Scores uses a single average per person.",
+}
+EXTRA_SHORTCUTS = [
+    ("Q1   Individual persistence", "Tests", "Same person vs. peers"),
+    ("Q2   Cursor and EEG", "Changes", "Within-person changes"),
+    ("Q3   Transfer", "Scores", "Matched personal and pooled models"),
+    ("Prediction", "Prediction", "Error and differences between models"),
+    ("Control tests", "Controls", "Three separate exploratory families"),
+]
 SHORTCUTS = [
     ("Q1   Task timing", "Tests", "Late minus early BACC"),
     ("Q2   Trajectories", "Changes", "Paired changes within each person"),
@@ -31,16 +47,20 @@ SHORTCUTS = [
 ]
 
 
-def run(root, native, cache, validation):
+def run(root, native, cache, validation, *, robustness=False):
     if not root.is_dir() or not native.is_dir():
         raise ValueError("Both input directories are required")
     data, coverage = periods.load(root, native, cache, validation)
-    tables = practice.analyze(data, coverage, validation)
+    records = practice.prepare(data, coverage, validation)
+    tables = practice.summarize(records, coverage, validation)
+    if robustness:
+        controls.run(records, data, tables)
     info, versions = software()
     tables["Protocol"] = [
         dict(
             **info,
             validation=validation,
+            robustness=robustness,
             python=versions[1],
             weight=practice.WEIGHT,
             sensors=" ".join(periods.readers.COMMON),
@@ -139,7 +159,7 @@ def _paired(tables, donors=False):
     return panel
 
 
-def _change(tables, period):
+def _change(tables, period, *, ordered=False):
     panel = Panel(
         "Changes",
         "Which changes track later cursor accuracy?",
@@ -150,6 +170,12 @@ def _change(tables, period):
     group = [
         r for r in tables["Changes"] if r["period"] == period and r["phase"] == "late"
     ]
+    if ordered:
+        group.sort(
+            key=lambda r: (r.get("late_cursor_pct") is None, r.get("late_cursor_pct"))
+        )
+        panel.caption = "Each column represents one person, ordered by change in cursor performance. Follow-ups are averaged within person."
+        panel.question = "Which EEG changes track changes in cursor performance?"
     panel.text(0, 13, period, 18, INK, True)
     panel.text(
         400,
@@ -207,6 +233,14 @@ def _change(tables, period):
 
 def panels(tables):
     result = [_paired(tables), _change(tables, "S3–S5"), _paired(tables, True)]
+    if "Controls" in tables:
+        return [
+            plots.identity(tables),
+            _change(tables, "S5–follow-up", ordered=True),
+            plots.transfer(tables),
+            *plots.supplementary(tables),
+            *result,
+        ]
     if tables["Protocol"][0]["validation"]:
         result.append(_change(tables, "S5–follow-up"))
     return result
@@ -221,12 +255,44 @@ def write(path, tables, plots):
     <p>Early +0.75 to +1.75 s · Late +2 to +3 s · Beta log-covariance · Offline replay</p>
     <nav><a href="#details">Methods and results</a> · <a href="Figures.pptx">Edit figures</a> ·
     <a href="Results.xlsx">Private workbook</a></nav></header>"""
+    if "Controls" in tables:
+        doc = doc.replace(
+            "Task timing, practice and donor selection",
+            "Individual patterns, motor physiology and transfer",
+        ).replace(
+            "Early +0.75 to +1.75 s · Late +2 to +3 s",
+            "Stieger, OpenBMI and BCI IV 2a · Late +2 to +3 s",
+        )
     doc += "".join(page.article(p, i) for i, p in enumerate(plots[:3], 1))
     doc += """<footer>BACC = mean of left and right recall. Chance = 50%. Intervals use participant bootstraps.
     Holm adjustment applies within each family. Short Stieger trials cannot contribute a full second of control.
     The controller and visual feedback can both affect EEG.</footer>
     <aside id="details"><h2>Numerical results and methods</h2>"""
-    if len(plots) > 3:
+    if "Controls" in tables:
+        doc += "<h3>Temporal validation · Post hoc checks</h3><p>S5 weights stay fixed across S7–S11. These follow-ups have already been inspected. The new comparisons are exploratory.</p>"
+        doc += "".join(page.article(p, i) for i, p in enumerate(plots[3:], 4))
+        doc += "<h3>Reference sensitivity</h3><p>Changes in central beta and late-run cursor performance. Common requires S7, S9 and S11. Available includes every recorded follow-up.</p>"
+        doc += page.table(
+            ["Contrast", "n", "Spearman ρ [95% CI]"],
+            [[r["period"], r["n"], _effect(r)] for r in tables["Sensitivity"]],
+        )
+        if tables["Prediction"]:
+            doc += "<h3>Prediction error</h3><p>Gains subtract the cursor plus beta error from current early performance or from the cursor change model. Other people’s S3–S5 changes train both models. Bootstrap draws refit both models.</p>"
+            doc += page.table(
+                [
+                    "Model or contrast",
+                    "People",
+                    "Visits",
+                    "Error or gain [95% CI] (pp)",
+                ],
+                [
+                    [r["model"], r["n"], r["visits"], _effect(r)]
+                    for r in tables["Prediction"]
+                ],
+            )
+        doc += "<h3>Control definitions</h3><p>Recover seven log variances from the covariance matrix and refit the same personal decoder. Compare the all-donor mixture with personal decoding. Compare the candidate mixture with 10,000 random pools of equal size shared across recipients per draw. See Scores and Pools for matched accuracies and pool distributions.</p>"
+        doc += "<h3>Original comparisons</h3>"
+    elif len(plots) > 3:
         doc += (
             "<h3>Temporal validation · S5 reference and available S7–S11 visits</h3>"
             + page.article(plots[3], 4)

@@ -42,6 +42,24 @@ Use one observation per participant and condition. Report pointwise 95% percenti
 
 With `--validate-stieger`, freeze S5 for all available S7–S11 visits, recalibrate the intercept separately per visit and average follow-ups within each person. Average the individual unit contrasts before the identity test without renormalizing. All visits of a person move together. The frozen-model family includes identity, candidate versus neutral and candidate versus personal. No supervised fit uses follow-up labels. Follow-up selection, session spacing and uncertainty in individual changes limit interpretation.
 
+## Exploratory controls
+
+`--robustness` includes temporal validation. It preserves the original **Tests** families. S7–S11 have already been examined. New results describe the same sample and require independent replication.
+
+**EEG and cursor.** Sensitivity varies the start and end visits, including the mean of S7, S9 and S11 for participants with all three. Context reports paired changes and alternative markers. A shared reference visit can contribute correlated measurement error. Common-visit, adjacent-visit and mean follow-up contrasts differ in time span and measurement precision.
+
+**Prediction.** Train on S3 to S5 changes among other participants with complete measurements. For each S7–S11 visit predict the last three runs’ mean valid-outcome hit rate. The two benchmarks are the last three runs at S5 and the current first three runs. Fit ordinary least squares with an intercept to predict change in the final three runs from change in the first three runs, alone or with concurrent first-three-run central beta change. Add the prediction to the S5 endpoint and clip to 0–100%. No current late-run score enters a predictor. Prediction reports mean absolute error in percentage points, averaging visits within each person. Positive gains favor the augmented model. Resample whole participants 10,000 times and refit both models, excluding all copies of the recipient. Skip draws with no evaluable recipient or no training peer. Forecasts contains individual predictions.
+
+**Matched decoding.** Use late windows only. Keep the same first-half S1 or full S5 training data, 16-trial offset, eligible test set and participant weighting. Controls contains three separate families, each Holm-adjusted across the three first visits and Stieger follow-up. Scores includes the underlying matched BACC values.
+
+| Difference in BACC | Interpretation |
+|---|---|
+| Full personal minus variance only | Recover each regularized covariance by inverting the tangent map. Take logs of its seven diagonal entries and refit the personal decoder. The comparison also changes dimensionality and regularization geometry. It cannot isolate neural connectivity. |
+| All-donor mixture minus personal | Estimate the contribution of the external reference without donor selection. |
+| Selected mixture minus mean random mixture | Match the number of donors. Sample 10,000 groups uniformly without replacement within each draw. Normalize the mean direction, then score each mixture. Each draw uses one group for every recipient and visit in a comparison. |
+
+The **Pools** percentiles describe variation among group means over random subsets. Participant intervals in Controls condition on those references. Draws are never additional participants. Fewer than three eligible donors or no larger comparison pool makes the selection comparison unavailable.
+
 ## Replication beyond these recordings
 
 | Candidate | What it could test | Constraint |

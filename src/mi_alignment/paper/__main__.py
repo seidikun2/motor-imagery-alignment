@@ -54,11 +54,14 @@ def build(study, output):
         figures.slides(folder / FILES[1], panels)
         print("Indexing study tables", flush=True)
         if study.practice:
+            extra = "Controls" in study.practice
             workbook.write(
                 folder / FILES[2],
                 study,
-                guide=training.GUIDE,
-                shortcuts=training.SHORTCUTS,
+                guide={**training.GUIDE, **training.EXTRA_GUIDE}
+                if extra
+                else training.GUIDE,
+                shortcuts=training.EXTRA_SHORTCUTS if extra else training.SHORTCUTS,
             )
         else:
             workbook.write(folder / FILES[2], study)
@@ -97,6 +100,11 @@ def main(argv=None):
         action="store_true",
         help="With --phases, include S7–11 separately using fixed S5 models",
     )
+    parser.add_argument(
+        "--robustness",
+        action="store_true",
+        help="With --phases, include temporal validation, forecasts and matched controls",
+    )
     mode.add_argument(
         "--audit",
         nargs=2,
@@ -110,11 +118,17 @@ def main(argv=None):
         help="Destination ZIP. Rebuilds an existing study package.",
     )
     args = parser.parse_args(argv)
+    if args.robustness:
+        if not args.phases:
+            parser.error("--robustness requires --phases")
+        args.validate_stieger = True
     if args.validate_stieger and not args.phases:
         parser.error("--validate-stieger requires --phases")
     name = "study-audit" if args.audit else "study"
     if args.phases:
         name = "practice-validation" if args.validate_stieger else "practice"
+    if args.robustness:
+        name = "practice-robustness"
     output = args.output or Path("results") / (name + ".zip")
     try:
         with threadpool_limits(limits=1):
@@ -127,7 +141,12 @@ def main(argv=None):
                         "Keep the results outside the recording directories"
                     )
                 cache = output.parent / "practice.parts"
-                study = training.run(*args.phases, cache, args.validate_stieger)
+                study = training.run(
+                    *args.phases,
+                    cache,
+                    args.validate_stieger,
+                    robustness=args.robustness,
+                )
             else:
                 study = evidence.load(args.report, args.reports)
             if args.audit:
