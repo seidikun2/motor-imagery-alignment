@@ -2,6 +2,63 @@
 
 How does task timing affect hand decoding? Which changes in EEG track cursor performance within a person? Can a reference from other people improve classification while preserving individual differences?
 
+## Rank strategies and test alignment templates
+
+After the [profile analysis](#test-participant-profiles-and-donor-matching), run this command from the repository.
+
+```bash
+bash scripts/overnight.sh --templates
+```
+
+Open **`results/templates.zip`**. Start with **Study.html** for the three main questions, editable SVGs, supplementary figures and methods. **Figures.pptx** contains editable shapes. **Results.xlsx** contains the evidence tables and pseudonymous records. Keep it private.
+
+The command finds the longitudinal ZIP whose SHA-256 matches `results/profiles-overnight.zip`. Keep both ZIPs, `practice.parts/` and any `zhou.parts/` in `results/`. Use `--profiles FILE` and `--report FILE` for custom paths. For completed predictions alone, append `--archive-only` to write `results/effects.zip`. To preserve an existing report, choose a new `--output FILE.zip`.
+
+| Question | Comparison | Workbook |
+|---|---|---|
+| Which changes matter in practice? | Mean and median change in balanced accuracy (BACC), paired *d*<sub>z</sub>, rank uncertainty and individual gains and losses of at least 2, 5 and 10 percentage points | Rankings, By cohort, Contrasts |
+| Is the hand representation shared or individual? | Decode along the peer direction and the remaining personal weights. Test self versus peer similarity after removing a common direction estimated without either identity | Components in Rankings, Geometry, Visits |
+| Does the reference or dimension change transfer? | Compare three templates within four spaces. Test the change in rotation gain between spaces and match calibration budgets on the same trials | Projection and rotation blocks, Contrasts, Budgets |
+| Do motor markers track accuracy or added benefit? | Rank associations by absolute Spearman correlation. Keep sign, interval, adjusted *p* and dataset. Separate differences between people from changes within a person | Markers, Template markers, Slopes, Changes |
+
+### What gets aligned?
+
+The [replay](src/mi_alignment/replication/templates.py) uses the same seven sensors and beta log-covariances as the longitudinal study. Each trial yields 28 coordinates in the tangent space at the identity. The reference decoder is a balanced personal logistic regression trained on Stieger S5 or the first session of the other datasets. Subtract the mean of the first 16 retained trials of a new visit and score left vs right from trial 17. Other classes can contribute to the unlabelled mean. The replay estimates offline performance under this calibration schedule.
+
+- **Earlier analysis.** Rotation used the participant’s training right-minus-left direction in all 28 coordinates. CORAL mapped the calibration feature covariance to the training covariance. Donor mixtures combined classifier scores. The external mixture used 75% personal and 25% external scores.
+- **Spaces.** Compare all 28 features, personal PCA retaining at least 90% of training variance (minimum two components), personal PCA with three components and a three-dimensional basis from peer training contrasts. The latter uses uncentred SVD on unit directions. Visits records the dimension and retained variance. No future samples fit these bases.
+- **Templates.** Compare the personal direction, the mean peer direction and an expert proxy. Rank peers by the sum of their training split BACC rank and signed first-half beta lateralization rank. Keep the top quarter, rounding up. Exclude the recipient. Project and normalize each selected contrast before averaging. Expert status is an exploratory definition.
+- **Labelled calibration.** Rotate the personal model weights and target features towards the same template, halfway or fully. The rotation leaves the orthogonal complement of each two-vector plane unchanged. When the personal classifier is parallel to the training contrast, all three full rotations yield the same scores. Check `*_decoder_cos` in Visits before interpreting a template effect. Require two trials per hand in each labelled prefix and test block. Compare with centring in the same space. For the 16 vs 32 trial comparison, both tests start at trial 33.
+- **External models.** Frozen linear and RBF SVMs use only training visits of other original datasets, with equal weight per dataset, participant and hand. A personal RBF SVM is a separate control. None of these models uses pretrained neural network weights.
+
+### Evidence and interpretation
+
+[Effect estimates](src/mi_alignment/replication/effects.py) use identical eligible visits within each block, averaged per person before pooling. A gain of 0.05 on the 0–1 scale is 5 percentage points. The margins are sensitivity checks without a clinical interpretation. Compare the mean with its 95% interval, median, dispersion, both tails and direction across cohorts. A high rank alone cannot establish superiority. The workbook includes an equal-dataset sensitivity estimate.
+
+Rankings use 10,000 paired participant bootstrap draws stratified by dataset. Direct contrasts use a participant bootstrap without stratification. Models and references stay fixed. Intervals omit uncertainty from selecting and refitting donors. Two-sided sign flips test paired changes. Participant permutations test Spearman correlations. Tests enumerate small samples or use 49,999 draws. Holm correction applies by named family, including all archived marker tests together. Results are exploratory, including comparisons chosen after viewing earlier reports.
+
+Use C3/C4 ipsilateral minus contralateral power changes in dB, balanced over hands, for mu (8–13 Hz) and beta (13–30 Hz). The baseline is −1.5 to −0.5 s relative to the cue and the task window is +2 to +3 s. Beta also enters the decoder. A correlation with accuracy alone cannot establish a learning mechanism. Slopes require at least three common follow-up sessions, with first-half physiology and second-half scores. They use session number as the time axis.
+
+### Add an independent dataset
+
+For [Farabbi 2020](https://zenodo.org/records/5882500), use the following command instead of the default run. Omit `--download` for existing `01.zip` through `12.zip` files.
+
+```bash
+bash scripts/overnight.sh --templates --farabbi "$HOME/Datasets/Farabbi2020" --download
+```
+
+This writes **`results/templates-farabbi.zip`**. If the optional download or input checks fail, the original analysis still runs. Check Guide and `results/templates.log` for exclusions. The provisional reader follows [MOABB](https://github.com/NeuroTechX/moabb/blob/develop/moabb/datasets/farabbi2020.py) for GDF cues 769 (left) and 770 (right). It pools four imagery runs across perspectives and feedback conditions per day. S1 trains the model and S2–S3 test it. Verify the [LiveAmp order](https://github.com/NeuroTechX/moabb/blob/develop/moabb/datasets/batista2022.py) for unnamed channels and check acquisition times before interpreting these data. Filename order is an offline fallback. This three-day dataset cannot address long-term learning.
+
+[Continuous access](src/mi_alignment/replication/cohorts.py) accepts native readers yielding `Run` objects before windowing. The optional `--cohort DIR` bridge reads a local `visits.tsv` with columns `dataset`, `participant`, `visit`, `role`, `run`, `file`. Use pseudonyms, chronological integer visit and run numbers, one `train` visit followed by one or more `test` visits per person, and at least four people. Each relative NPZ file contains one run.
+
+| Array | Contract |
+|---|---|
+| `eeg`, `channels`, `fs` | Numeric samples × channels, unique text names including FC1 FC2 C3 Cz C4 CP1 CP2, scalar 250, 500 or 1000 Hz |
+| `cues`, `labels` | Ordered zero-based cue samples and matching integers, 1 right, 2 left, optional 3 and 4 for other classes |
+| `stops` | Optional first forbidden sample per trial. Include for variable-length trials that can end before +3 s |
+
+Additional participants stay in separate cohort tables. They never enter another dataset’s training pool. **MI-12 stays reserved** until its native event codes, timing, reference, channels and session order are verified. A further candidate is [Forenzo and He](https://doi.org/10.1184/R1/23677098), restricted to the two 1D left/right imagery sessions. Its 2D and attention tasks need separate protocols.
+
 ## Test participant profiles and donor matching
 
 After the [longitudinal replay](#frozen-cross-session-replay-and-zhou-replication), run from this repository.
