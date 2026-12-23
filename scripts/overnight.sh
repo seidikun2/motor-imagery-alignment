@@ -2,6 +2,15 @@
 # Run in the foreground. Inhibit sleep only for the lifetime of the command.
 set -euo pipefail
 
+if [[ ${1:-} == --profiles ]]; then
+    shift
+    cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
+    umask 077
+    mkdir -p results
+    uv run --locked python -u -m mi_alignment.paper.matching "$@" 2>&1 | tee -a results/profiles-overnight.log
+    exit 0
+fi
+
 mode=overnight
 if [[ ${1:-} == --s3-s5 || ${1:-} == --mechanisms || ${1:-} == --transfer ]]; then
     mode=${1#--}
@@ -9,6 +18,7 @@ if [[ ${1:-} == --s3-s5 || ${1:-} == --mechanisms || ${1:-} == --transfer ]]; th
 fi
 if [[ $# != 1 || ! -d "$1" ]]; then
     echo 'Usage: bash scripts/overnight.sh [--s3-s5|--mechanisms|--transfer] "/path/to/dados_stieger"' >&2
+    echo '   or: bash scripts/overnight.sh --profiles [--report FILE] [--output FILE]' >&2
     exit 2
 fi
 root=$(cd -- "$1" && pwd -P)

@@ -2,6 +2,26 @@
 
 How does task timing affect hand decoding? Which changes in EEG track cursor performance within a person? Can a reference from other people improve classification while preserving individual differences?
 
+## Test participant profiles and donor matching
+
+After the [longitudinal replay](#frozen-cross-session-replay-and-zhou-replication), run from this repository.
+
+```bash
+bash scripts/overnight.sh --profiles
+```
+
+The command uses the first available report in `results/` in this order — `longitudinal.zip`, `longitudinal-partial.zip`, `longitudinal-local.zip`. To select one explicitly, append `--report results/longitudinal-partial.zip`. Keep `practice.parts/` and, for Zhou, `zhou.parts/` alongside the report. The analysis checks the cached features against the report and reproduces personal accuracy before comparing strategies. No raw EEG is needed.
+
+Open **`results/profiles-overnight.zip`** for editable `Figures.pptx` and private `Results.xlsx`. An existing ZIP is preserved. Use `--output results/profiles-repeat.zip` for a new run.
+
+| Question | Workbook sheets |
+|---|---|
+| Does consistency within the training visit predict later similarity or a benefit from centring? | Tests, People, Physiology |
+| Do more consistent donors help more consistent recipients? | Estimates, Donors |
+| Does a strategy selected from other datasets improve on centring or using all local peers? | Unseen dataset, Predictions |
+
+The [analysis](src/mi_alignment/replication/matching.py) defines consistency by the cosine between hand contrasts in the two training halves. It averages follow-ups per person, excludes self-pairs and resamples each participant jointly as donor and recipient. Five tests per dataset use Holm correction. Pair interactions and calibration budgets are exploratory. Only the strategy selection rule is held out across datasets. Personal and peer decoders use the local training visit.
+
 ## Run the matched-window study
 
 Run from this repository with [uv](https://docs.astral.sh/uv/) and Python 3.11–3.13. Put [OpenBMI and BCI IV 2a](docs/downloads.md) under the first directory and the original [Stieger](https://doi.org/10.6084/m9.figshare.13123148) MAT files under the second. Keep both outside the repository.
