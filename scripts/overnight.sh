@@ -2,23 +2,37 @@
 # Run in the foreground. Inhibit sleep only for the lifetime of the command.
 set -euo pipefail
 
-if [[ ${1:-} == --profiles || ${1:-} == --templates ]]; then
-    module=matching
-    log=profiles-overnight
-    if [[ $1 == --templates ]]; then
-        module=templates
-        log=templates
-    fi
+module=
+case ${1:-} in
+    --profiles)  module=paper.matching; log=profiles-overnight ;;
+    --templates) module=paper.templates; log=templates ;;
+    --extensive) module=extensive; log=extensive ;;
+esac
+
+if [[ -n ${module:-} ]]; then
     shift
     cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
     umask 077
     mkdir -p results
-    command=(uv run --locked python -u -m "mi_alignment.paper.$module" "$@")
-    inhibit=(systemd-inhibit --what=sleep --mode=block --why="EEG template analysis")
-    if command -v systemd-inhibit >/dev/null && "${inhibit[@]}" true 2>/dev/null; then
-        command=("${inhibit[@]}" "${command[@]}")
+    export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+    inhibit=()
+    if command -v systemd-inhibit >/dev/null && systemd-inhibit --what=sleep true 2>/dev/null; then
+        inhibit=(systemd-inhibit --what=sleep --mode=block --why="Longitudinal hand imagery analysis")
+    else
+        echo "Sleep inhibition unavailable. Keep the computer awake."
     fi
-    "${command[@]}" 2>&1 | tee -a "results/$log.log"
+    run_study() {
+        date -Is
+        local -a runtime=(uv run --locked)
+        if [[ $module == extensive ]]; then runtime+=(--python 3.12); fi
+        "${inhibit[@]}" "${runtime[@]}" python -u -m "mi_alignment.$module" "$@" || return $?
+        if [[ $module != extensive ]]; then return 0; fi
+        for option in "$@"; do
+            case "$option" in --classical-only|-h|--help) return 0 ;; esac
+        done
+        "${inhibit[@]}" bash scripts/encoder.sh --resume-encoder "$@"
+    }
+    run_study "$@" 2>&1 | tee -a "results/$log.log"
     exit 0
 fi
 
@@ -29,6 +43,7 @@ if [[ ${1:-} == --s3-s5 || ${1:-} == --mechanisms || ${1:-} == --transfer ]]; th
 fi
 if [[ $# != 1 || ! -d "$1" ]]; then
     echo 'Usage: bash scripts/overnight.sh [--s3-s5|--mechanisms|--transfer] "/path/to/dados_stieger"' >&2
+    echo '   or: bash scripts/overnight.sh --extensive /path/to/dados_stieger [--help]' >&2
     echo '   or: bash scripts/overnight.sh --profiles [--report FILE] [--output FILE]' >&2
     echo '   or: bash scripts/overnight.sh --templates [--help]' >&2
     exit 2

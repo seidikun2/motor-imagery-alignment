@@ -120,7 +120,7 @@ def write(path, study, *, guide=GUIDE, shortcuts=None):
             fields = list(dict.fromkeys(k for row in rows for k in row))
             table(
                 key,
-                "Cue audit" if key.startswith("A ") else "Study",
+                "Cue audit" if key.startswith("A ") and not study.practice else "Study",
                 "Derived" if key != "E sources" else "Archive inventory",
                 fields,
                 ([row.get(k) for k in fields] for row in rows),

@@ -96,8 +96,8 @@ def _visit(day, kept, channels, fs, recorded):
     return Visit(day, np.stack(x), np.asarray(y), channels, fs, 2 * fs, recorded)
 
 
-def _openbmi_stream(path):
-    # The online test phase has no usable labels in the MOABB protocol.
+def _openbmi_stream(path, *, auxiliary=False):
+    # Restrict this protocol to the offline training phase.
     train = loadmat(
         path, variable_names=["EEG_MI_train"], struct_as_record=False, squeeze_me=True
     )["EEG_MI_train"]
@@ -115,10 +115,17 @@ def _openbmi_stream(path):
     onsets = _ints(train.t)
     if not np.isin(labels, (1, 2)).all():
         raise Unavailable("invalid OpenBMI trial label")
-    yield train.x, onsets, labels, names, 1000
+    run = train.x, onsets, labels, names, 1000
+    if auxiliary:
+        emg = getattr(train, "EMG", None)
+        if emg is not None and np.shape(emg) != (len(train.x), 4):
+            emg = None
+        yield (*run, emg)
+    else:
+        yield run
 
 
-def _bnci_stream(path, dataset):
+def _bnci_stream(path, dataset, *, auxiliary=False):
     is_a = dataset == "bnci2a"
     channels = A_CHANNELS if is_a else B_CHANNELS
     fs = 250
@@ -142,7 +149,11 @@ def _bnci_stream(path, dataset):
         # BNCI trial starts are one-based. The first two event codes are
         # reversed relative to Stieger. Keep feet and tongue in the stream.
         y = np.where(labels <= 2, 3 - labels, labels)
-        yield run.X, indices - 1 + samples_to_cue, y, channels, fs
+        result = run.X, indices - 1 + samples_to_cue, y, channels, fs
+        if auxiliary:
+            yield (*result, run.X[:, -3:])
+        else:
+            yield result
 
 
 def continuous(dataset, path):

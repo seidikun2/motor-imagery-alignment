@@ -1,6 +1,54 @@
 # Hand motor imagery across sessions and datasets
 
-How does task timing affect hand decoding? Which changes in EEG track cursor performance within a person? Can a reference from other people improve classification while preserving individual differences?
+Can we detect a reproducible hand representation in EEG, relate its changes to motor physiology and improve decoding at a later visit?
+
+## Run the public study
+
+From the repository root with [uv](https://docs.astral.sh/uv/) installed, run one foreground command.
+
+```bash
+bash scripts/overnight.sh --extensive "/path/to/dados_stieger"
+```
+
+**Open `results/extensive.zip` after completion.** Extract the three files together. Start with **Study.html** to view the questions and download editable SVGs. **Figures.pptx** contains editable shapes. **Results.xlsx** links the estimates, individual observations, model provenance and exclusions. Keep the workbook, cache and logs private.
+
+| Question | Analysis | Start in the workbook |
+|---|---|---|
+| A. Which hemisphere drives lateralization? | Separate mu and beta ERD/ERS by hand and hemisphere. Check split agreement, signal quality and controls. | A Power, A Repeatability |
+| B. What structure replicates across trial blocks and visits? | Estimate signed variance on independent blocks. Compare personal, peer and external directions. | B Tests, B Geometry |
+| C. Do motor rhythms track control within a person? Do they help predict future proficiency? | Model individual trajectories and forecast later BACC beyond initial BACC and signal quality. | C Associations, C Curves, C Prediction |
+| D. Do pretrained EEG weights improve future hand decoding? | Compare UBM Tiny and XTiny with matched random encoders, covariance probes and source-only adaptation. | D Comparisons, D Geometry, D Settings |
+
+### Data and resumption
+
+Keep recordings outside the project. Only the four named public datasets are eligible. **MI-12 stays reserved for independent validation.** The public analyses are exploratory. Stieger follow-ups have already been examined in earlier work.
+
+| Local data | Use |
+|---|---|
+| [Stieger](https://doi.org/10.6084/m9.figshare.13123148) `S1_Session_5.mat` and other available sessions through S11 | All available horizontal visits for trajectories. Train on S5 and test available S7–11. Analyse four-target 2D runs separately. |
+| [OpenBMI and BCI IV 2a](docs/downloads.md) in `mi-replicacao/OpenBMI` and `mi-replicacao/001-2014` | Complete S1–S2 pairs. OpenBMI uses the labelled offline training phase of each visit. |
+| [Zhou](https://zenodo.org/records/18988317) `S01.zip` through `S20.zip` in `~/Datasets/Zhou2020` or beside the Stieger directory in `Zhou2020` | Seven chronological session folders per available archive. Train on S1 and evaluate S2–7. |
+
+The launcher looks for `mi-replicacao` beside the Stieger directory and in common dataset directories. Override discovery with `--root DIR` or `--zhou DIR`. Check **Cohorts** for actual coverage. An absent cohort contributes zero observations. Supply `--groups FILE.csv` only for verified Stieger assignments with columns `participant,group`, IDs such as `P001` and values `MBSR` or `Waitlist`. The report flags models without group adjustment.
+
+The first run rereads the original recordings because previous summaries lack broadband epochs, hemisphere-specific power and auxiliary signals. It stores compact trial data in `results/extensive.parts/`. Repeat the command to reuse matching recordings and participant fits. Keep the drive mounted and the computer awake. Progress goes to `results/extensive.log`. Use `--results DIR` for a separate output and cache.
+
+The command uses Python 3.12, CPU by default and an isolated [model environment](scripts/encoder.sh). It downloads software and the two public checkpoints from Hugging Face. EEG stays local. A failed download leaves **`results/extensive-partial.zip`** and a nonzero exit status. For local releases, use `--weights DIR` with `tiny/` and `xtiny/` subdirectories containing `config.json` and `model.safetensors`. Local weights are marked unverified. To run only A–C, add `--classical-only`. That option also writes the partial archive.
+
+### Analysis protocol
+
+- **Measurement.** [Native readers](src/mi_alignment/extensive/recordings.py) split by acquisition order before trial exclusions. [Power](src/mi_alignment/extensive/physiology.py) compares +2 to +3 s with −1.5 to −0.5 s relative to the target cue. Negative dB indicates suppression. Positive ipsilateral minus contralateral change can also reflect ipsilateral enhancement. Check separate C3/C4 values, SNR above a fitted spectral background and auxiliary EMG or EOG when available. Stieger includes cursor feedback. The [corrected Zhou montage](https://github.com/NeuroTechX/moabb/pull/1269) is shared across layouts. Physical scale is inferred per recording.
+- **Representation.** [Geometry](src/mi_alignment/extensive/representation.py) uses FC1, FC2, C3, Cz, C4, CP1 and CP2. Each beta OAS covariance maps to 28 tangent coordinates at the identity. First-half condition axes are evaluated in the second half. Two centred means support at most one contrast, four support three. Participation ratio includes noise. Target-related structure may include visual responses. The task window is compared with pre-cue and +0.75 to +1.75 s windows.
+- **Transfer.** Personal balanced logistic regression uses the source visit. Subtract the first 16 unlabelled target trials’ mean and score right vs left from trial 17. Other classes may enter the mean. Compare with retaining the source mean on the same suffix. Peer templates average unit hand contrasts excluding the recipient. External templates use OpenBMI for Stieger and Stieger elsewhere. This is offline chronological replay. Within-visit measures using later labels are descriptive.
+- **Longitudinal inference.** [Practice models](src/mi_alignment/extensive/longitudinal.py) use random intercepts and session slopes when at least ten people have three visits. Within-person associations adjust for participant and session fixed effects and band SNR. Check the clean-trial sensitivity and the Stieger analyses excluding S5 or adjusting for earlier cursor performance. Held-out ridge models forecast the participant’s mean later BACC. A lower forecast error does not imply better trial decoding.
+- **Foundation models.** [UBM Tiny](https://huggingface.co/facebook/universal-brain-tiny) and [XTiny](https://huggingface.co/facebook/universal-brain-xtiny) are two sizes of one family. [Block 3](src/mi_alignment/extensive/encoder.py) yields 2,688 or 1,792 features from one second at 200 Hz with seven-channel common average reference and per-channel median/IQR scaling. Tiny uses the companion project revision. XTiny pins its revision on first download. Check release licences before use. Prior exposure is possible for Stieger, OpenBMI and BCI IV 2a, and unknown for Zhou.
+- **Matched probes.** [Five arms](src/mi_alignment/extensive/foundation.py) share a linear classifier and training-derived scale. Only frozen versus random holds preprocessing and architecture fixed when testing the weights. The adapted model starts afresh per person and trains block 3 for three epochs on source hands. Compare within-hand kernel alignment to motor markers and artifact measures after subtracting its within-hand permutation expectation.
+- **Effects.** [Paired tests](src/mi_alignment/extensive/evidence.py) average matched visits per person, then use 10,000 participant bootstraps and exact or 49,999 sign flips or rank permutations. Intervals condition on fitted templates. Longitudinal models use participant-clustered or jackknife uncertainty. Holm families are identified in the workbook. Report absolute BACC, changes in percentage points, median, losses and both tails at 10 points. This margin is descriptive.
+
+Run the offline regression suite with `uv run --locked python -m unittest discover -s tests`. The optional `bash scripts/encoder.sh --test-encoder` checks both architectures using synthetic weights.
+
+<details>
+<summary>Earlier analyses, commands and reproduction notes</summary>
 
 ## Rank strategies and test alignment templates
 
@@ -136,3 +184,5 @@ This reuses `results/practice.parts/` and saves **`results/longitudinal-local.zi
 The combined report is **`results/longitudinal.zip`**. Missing Zhou subjects produce **`results/longitudinal-partial.zip`** and exit code 2. Open Study.html for three figures, Figures.pptx for editing and Results.xlsx for individual estimates, coverage and the protocol. Keep these records private.
 
 The [Zhou study](https://doi.org/10.3389/fnhum.2021.701091) has seven visits without feedback. We use [MOABB event and channel conventions](https://github.com/NeuroTechX/moabb/blob/5b9fa1eb9a2eea0015ab7a39136c39ecbebaed40/moabb/datasets/zhou2020.py). All sites use the same seven sensors and the +2 to +3 s window. Only Zhou supplies new participants. Test accuracy on later visits after training on S1 (S5 for Stieger). Compare full covariance against log variances and a fixed 25% external mixture against the full personal model. Relate individual slopes of first-half beta lateralization to second-half hand separation. Two-visit datasets support changes only. Secondary controls add 21 correlations to log variances or use an RBF SVM on full features. Each dataset has its own Holm families of three primary and two secondary contrasts. No hyperparameters use follow-up scores.
+
+</details>

@@ -102,7 +102,7 @@ def publish(folder, tables, name):
     print(f"Saved · {report}", flush=True)
 
 
-def find_root(native, root):
+def find_root(native, root, *, allow_partial=False):
     if root:
         return root
     home = Path.home()
@@ -122,10 +122,12 @@ def find_root(native, root):
 
     def count(folder):
         counts = [len(catalog.inventory(folder, s, False)[0]) for s in catalog.PRIMARY]
-        return sum(counts) if all(counts) else 0
+        return sum(counts) if allow_partial or all(counts) else 0
 
     chosen = max(options, key=count)
     if not count(chosen):
+        if allow_partial:
+            return None
         raise ValueError(
             "Could not locate OpenBMI and 001-2014. Supply --root /path/to/mi-replicacao"
         )
