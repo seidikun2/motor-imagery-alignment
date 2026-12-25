@@ -50,19 +50,29 @@ def load(wap, root):
     return cfg, root, catalog
 
 
-def run(wap, root, output, reported_emg=()):
+def run(
+    wap, root, output, reported_emg=(), *, relative=False, continue_after_check=False
+):
     cfg, root, catalog = load(wap, root)
     reported = {s.strip().upper() for s in reported_emg}
     if not reported.issubset(catalog.subject):
         raise ValueError(
             "An EMG review code was not found. Check the local WAP inventory."
         )
+    cfg["_mi12_relative"] = relative
     cache = output.with_suffix(".parts")
     source_id = workflow.version(wap, cfg)
-    audit = workflow.scan(catalog, root, cfg, cache, source_id)
+    audit = workflow.scan(
+        catalog, root, cfg, cache, source_id, continue_after_check=continue_after_check
+    )
+    coverage = workflow.totals(audit)
+    print(audit.status.value_counts().to_string())
+    print("Paired windows before file exclusions")
+    print(coverage.set_index("task").T.to_string(), flush=True)
     tables = analysis.analyse(workflow.visits(audit))
     flags = set(audit.loc[audit.subject.isin(reported), "person"])
-    screen.evaluate(tables, flags)
+    screen.evaluate(tables, flags, relative=relative)
+    tables["Trial QC"] = coverage
     try:
         behavior, note = workflow.behavior(cfg, audit)
     except (OSError, ValueError, KeyError, ImportError, TypeError, BadZipFile) as exc:
@@ -75,6 +85,8 @@ def run(wap, root, output, reported_emg=()):
         [
             dict(
                 feature_version=source_id,
+                analysis="Relative QC sensitivity" if relative else "Absolute QC",
+                covariance="OAS / trace" if relative else "OAS",
                 **{
                     f"code_{p.stem}": sha256(p.read_bytes()).hexdigest()
                     for p in sorted(Path(__file__).parent.glob("*.py"))
@@ -83,7 +95,7 @@ def run(wap, root, output, reported_emg=()):
             )
         ]
     )
-    report.write(output, tables)
+    report.write(output, tables, relative=relative)
     n = len(tables["Transfer"])
     print(f"{output} · {len(tables['Visits'])} usable recordings · {n} matched tests")
     errors = audit.status.eq("Read or QC error").sum()
@@ -108,8 +120,24 @@ def main():
     parser.add_argument(
         "--root", type=Path, help="Override the local GDF root in the WAP configuration"
     )
-    parser.add_argument("--output", type=Path, default=Path("results/mi12.zip"))
+    parser.add_argument(
+        "--relative-qc",
+        action="store_true",
+        help="Separate sensitivity study with relative amplitude QC and unit-trace covariances",
+    )
+    parser.add_argument(
+        "--continue-after-check",
+        action="store_true",
+        help="Continue even if all files failed the relative QC early check",
+    )
+    parser.add_argument("--output", type=Path)
     args = parser.parse_args()
+    if args.output is None:
+        args.output = Path(
+            "results/mi12-relative.zip" if args.relative_qc else "results/mi12.zip"
+        )
+    if args.relative_qc and args.output.resolve() == Path("results/mi12.zip").resolve():
+        parser.error("Choose a separate output for the sensitivity study")
     if args.output.suffix != ".zip":
         parser.error("--output must end in .zip")
     mne.set_log_level("ERROR")
@@ -120,6 +148,8 @@ def main():
                 args.root,
                 args.output,
                 args.reported_emg,
+                relative=args.relative_qc,
+                continue_after_check=args.continue_after_check,
             )
         except (FileNotFoundError, ValueError, ImportError) as error:
             parser.error(str(error))

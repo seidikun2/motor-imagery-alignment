@@ -33,7 +33,7 @@ KEY = [
 ]
 SCORES = ["fixed_pct", "recent_pct", "aligned_pct", "cue_pct"]
 CONTRASTS = ["update_pp", "center_pp"]
-MEANS = [*SCORES, *CONTRASTS, "fixed_cos", "recent_cos"]
+MEANS = [*SCORES, *CONTRASTS, "fixed_cos", "recent_cos", "full_cov_pct"]
 MARKERS = {"mu": "mu_db", "beta": "beta_db", "separation": "separation"}
 
 
@@ -54,6 +54,7 @@ class Visit:
     cue: np.ndarray
     erd: np.ndarray
     hf: np.ndarray | None = None
+    full_cov: np.ndarray | None = None
 
     def __post_init__(self):
         if (
@@ -74,6 +75,13 @@ class Visit:
             or not np.isfinite(self.x).all()
             or not np.isfinite(self.cue).all()
             or np.isinf(self.erd).any()
+            or (
+                self.full_cov is not None
+                and (
+                    self.full_cov.shape != self.x.shape
+                    or not np.isfinite(self.full_cov).all()
+                )
+            )
             or (
                 self.hf is not None
                 and (
@@ -123,6 +131,7 @@ class _Source:
     mean: np.ndarray
     direction: np.ndarray
     hf: LogisticRegression | None
+    full_cov: LogisticRegression | None
 
 
 def _training_rows(v):
@@ -162,7 +171,10 @@ def _fit(v):
 
     x = v.x[rows]
     hf = train(v.hf[rows]) if v.hf is not None else None
-    return _Source(train(x), train(v.cue[rows]), x.mean(axis=0), _direction(x, y), hf)
+    full = train(v.full_cov[rows]) if v.full_cov is not None else None
+    return _Source(
+        train(x), train(v.cue[rows]), x.mean(axis=0), _direction(x, y), hf, full
+    )
 
 
 def _replay(v, fixed, recent):
@@ -185,6 +197,11 @@ def _replay(v, fixed, recent):
     if fixed.hf is not None and v.hf is not None:
         scores["hf_pct"] = 100 * balanced_accuracy_score(
             y, fixed.hf.predict(v.hf[PREFIX:])
+        )
+    scores["full_cov_pct"] = np.nan
+    if fixed.full_cov is not None and v.full_cov is not None:
+        scores["full_cov_pct"] = 100 * balanced_accuracy_score(
+            y, fixed.full_cov.predict(v.full_cov[PREFIX:])
         )
     target = _direction(x, y)
     prefix = _markers(v.x[:PREFIX], v.y[:PREFIX], v.erd[:PREFIX])

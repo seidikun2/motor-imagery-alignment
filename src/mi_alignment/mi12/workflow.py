@@ -61,10 +61,17 @@ def process_one(path, config, directory, source_id):
         try:
             with np.load(target, allow_pickle=False) as cache:
                 meta = json.loads(cache["meta"].item())
-                if meta["status"] != "OK" or all(
-                    np.isfinite(cache[k]).all() for k in ("x", "cue", "y")
-                ):
-                    return dict(meta, cache=target)
+                if meta["status"] == "OK":
+                    keys = ["x", "cue", "y"]
+                    if meta.get("hf_available"):
+                        keys.append("hf")
+                    if config.get("_mi12_relative"):
+                        keys.append("full_cov")
+                    if np.isinf(cache["erd"]).any() or not all(
+                        np.isfinite(cache[k]).all() for k in keys
+                    ):
+                        raise ValueError("Invalid cached EEG features")
+                return dict(meta, cache=target)
         except (ValueError, KeyError, BadZipFile, OSError, EOFError):
             pass
     meta, features = recordings.process(path, config)
@@ -87,11 +94,49 @@ def quarantine(audit):
     )
 
 
-def scan(catalog, root, config, directory, source_id):
+def totals(audit):
+    """Count original and robust acceptance before file-level quarantine."""
+    fields = [
+        "timed",
+        "integrity_reject",
+        "absolute_amplitude_reject",
+        "relative_amplitude_reject",
+        "absolute_kept",
+        "relative_kept",
+        "both_kept",
+        "task_above_200uv",
+        "cue_above_200uv",
+        "task_native_flat",
+        "cue_native_flat",
+        "task_flat",
+        "cue_flat",
+        "task_bad_or_nonfinite",
+        "cue_bad_or_nonfinite",
+        "task_relative_outlier",
+        "cue_relative_outlier",
+    ]
+    rows = audit[audit.task.isin(TASKS)].reindex(
+        columns=["task", *fields], fill_value=0
+    )
+    return rows.groupby("task").sum().astype(int).reset_index()
+
+
+def _preview(index):
+    """One file per person and task, selected by date alone before reading EEG."""
+    candidates = index[index.status.eq("Pending")].sort_values("day")
+    if len(candidates) < 100:
+        return index.iloc[:0]
+    groups = candidates.groupby(["person", "task"])
+    return candidates[groups.cumcount() == groups.day.transform("size") // 2]
+
+
+def scan(catalog, root, config, directory, source_id, *, continue_after_check=False):
     directory.mkdir(parents=True, exist_ok=True)
     index = inventory(catalog, directory)
+    preview = _preview(index) if config.get("_mi12_relative") else index.iloc[:0]
+    order = pd.concat([preview, index.drop(preview.index)])
     rows = []
-    for i, row in enumerate(index.to_dict("records"), 1):
+    for i, row in enumerate(order.to_dict("records"), 1):
         if row["status"] == "Pending":
             try:
                 row.update(
@@ -110,12 +155,36 @@ def scan(catalog, root, config, directory, source_id):
             ) as exc:
                 # One malformed GDF must not discard an overnight run. Keep details local.
                 row.update(
-                    status="Read or QC error", error=f"{type(exc).__name__} {exc}"
+                    status="Read or QC error",
+                    error=f"{type(exc).__name__} {exc}",
+                    error_class=type(exc).__name__
+                    if type(exc).__module__ == "builtins"
+                    else "Other",
                 )
+
         rows.append(row)
+        if i == len(preview):
+            sample = pd.DataFrame(rows)
+            print("Early check before file exclusions", flush=True)
+            print(totals(sample).set_index("task").T.to_string(), flush=True)
+            # Avoid repeating a whole drive scan in the event of complete signal loss.
+            if (
+                not sample.status.eq("OK").any()
+                and len(sample) >= 10
+                and not continue_after_check
+            ):
+                sample.to_csv(directory / "private-preview.csv", index=False)
+                print(sample.status.value_counts().to_string(), flush=True)
+                raise ValueError(
+                    "No usable files in the early check. Inspect the counts before using --continue-after-check."
+                )
         if i == 1 or i % 25 == 0 or i == len(index):
-            print(f"{i}/{len(index)} files checked", flush=True)
-    audit = pd.DataFrame(rows)
+            passed = sum(r["status"] == "OK" for r in rows)
+            print(
+                f"{i}/{len(index)} files checked · {passed} usable before quarantine",
+                flush=True,
+            )
+    audit = pd.DataFrame(rows).sort_values("record").reset_index(drop=True)
     quarantine(audit)
     audit.to_csv(directory / "private-audit.csv", index=False)
     return audit
@@ -133,6 +202,7 @@ def visits(audit):
                 data["cue"],
                 data["erd"],
                 data.get("hf"),
+                data.get("full_cov"),
             )
 
 

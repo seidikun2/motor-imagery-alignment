@@ -6,6 +6,7 @@ from hashlib import sha256
 import numpy as np
 from pyriemann.utils.tangentspace import tangent_space
 from scipy.signal import butter, periodogram, sosfiltfilt
+from scipy.stats import median_abs_deviation
 
 from ..mechanisms import _oas
 
@@ -65,10 +66,15 @@ def trials(events, stop, counts, cuts=()):
         yield int(code[i] - 769), cue, start, baseline if verified else None
 
 
-def features(windows):
-    """Log covariance in the fixed identity tangent space, one vector per trial."""
-    filtered = sosfiltfilt(SOS, np.asarray(windows), axis=-1)
-    return tangent_space(_oas(filtered), np.eye(len(CHANNELS)))
+def _covariances(windows):
+    return _oas(sosfiltfilt(SOS, np.asarray(windows), axis=-1))
+
+
+def _project(covariance, *, relative):
+    """Dividing by total power removes common gain, but also removes global power."""
+    if relative:
+        covariance = covariance / np.trace(covariance, axis1=1, axis2=2)[:, None, None]
+    return tangent_space(covariance, np.eye(len(CHANNELS)))
 
 
 def bandpower(epoch):
@@ -92,63 +98,127 @@ def high_frequency(native, start):
     return np.log(np.maximum(psd[:, band].sum(axis=1), 1e-12))
 
 
-def extract(signal, events, counts, *, native=None, measured_medial=True, use_hf=False):
-    """Match cue and control. Missing attention removes only the ERD measurement."""
-    eeg = signal.get_data(picks=CHANNELS, reject_by_annotation="NaN", units="uV")
-
-    def read(start):
-        if start is None or start < 0:
-            return None
+def _windows(eeg, starts, native, phase, counts):
+    """Apply integrity checks before either amplitude rule. Never impute a window."""
+    data = np.full((len(starts), len(CHANNELS), FS), np.nan)
+    for i, start in enumerate(starts):
+        if start is None or start < 0 or start + FS > eeg.shape[1]:
+            counts[f"{phase}_unavailable"] += 1
+            continue
         values = eeg[:, start : start + FS]
-        if values.shape[1] != FS or not np.isfinite(values).all():
-            return None
+        if not np.isfinite(values).all():
+            counts[f"{phase}_bad_or_nonfinite"] += 1
+            continue
         if native is not None:
-            data, fs = native
+            measured, fs = native
             a, b = round(start * fs / FS), round((start + FS) * fs / FS)
-            if np.ptp(data[:, a:b], axis=1).min() <= 0.05:
-                return None
-        span = np.ptp(values, axis=-1)
-        if span.min() <= 0.05 or span.max() > 200:
-            return None
-        return values
+            if np.ptp(measured[:, a:b], axis=1).min() <= 0.05:
+                counts[f"{phase}_native_flat"] += 1
+                continue
+        if np.ptp(values, axis=1).min() <= 0.05:
+            counts[f"{phase}_flat"] += 1
+            continue
+        data[i] = values
+    return data
 
-    labels, active, cues, erd, hf = [], [], [], [], []
+
+def _masks(data, phase, counts):
+    """Score identical windows under the absolute and robust recording-level rules."""
+    span = np.ptp(data, axis=2)
+    valid = np.isfinite(span).all(axis=1)
+    absolute = valid & (span.max(axis=1) <= 200)
+    robust = valid.copy()
+    counts[f"{phase}_above_200uv"] = int((valid & ~absolute).sum())
+    if valid.any():
+        peaks = span[valid].max(axis=1)
+        counts[f"{phase}_max_ptp_p50_uv"] = float(np.median(peaks))
+        counts[f"{phase}_max_ptp_p95_uv"] = float(np.percentile(peaks, 95))
+        log_span = np.log10(span[valid])
+        distance = np.abs(log_span - np.median(log_span, axis=0))
+        scale = median_abs_deviation(log_span, axis=0, scale="normal")
+        robust[valid] = (distance <= 5 * np.maximum(scale, 0.1)).all(axis=1)
+    counts[f"{phase}_relative_outlier"] = int((valid & ~robust).sum())
+    return absolute, robust
+
+
+def extract(
+    signal,
+    events,
+    counts,
+    *,
+    native=None,
+    measured_medial=True,
+    use_hf=False,
+    relative=False,
+):
+    """Apply one paired trial mask before computing any features or scores."""
+    eeg = signal.get_data(picks=CHANNELS, reject_by_annotation="NaN", units="uV")
     cuts = [
         round((a["onset"] - signal.first_time) * FS)
         for a in signal.annotations
         if a["description"].casefold().startswith(("bad boundary", "edge boundary"))
     ]
-    for side, cue, start, baseline in trials(events, signal.n_times, counts, cuts):
-        x, control = read(start), read(cue)
-        if x is None or control is None:
-            counts["signal_reject"] += 1
-            continue
-        labels.append(side)
-        active.append(x)
-        cues.append(control)
-        if use_hf:
-            hf.append(high_frequency(native, start))
-        rest = read(baseline)
-        change = np.full(2, np.nan)
-        if rest is not None and measured_medial:
-            before, after = bandpower(rest), bandpower(x)
-            if np.all(before > 0) and np.all(after > 0):
-                change = 10 * np.log10(after / before)
-                counts["attention_pairs"] += 1
-        erd.append(change)
-    counts.update(left_kept=labels.count(0), right_kept=labels.count(1))
+    timed = list(trials(events, signal.n_times, counts, cuts))
+    counts["timed"] = len(timed)
+    if not timed:
+        counts.update(left_kept=0, right_kept=0, signal_reject=0)
+        counts["status"] = "No timed trials"
+        return {}
+    labels, cues, starts, baselines = zip(*timed, strict=True)
+    labels = np.asarray(labels)
+    task = _windows(eeg, starts, native, "task", counts)
+    cue = _windows(eeg, cues, native, "cue", counts)
+    task_ok = _masks(task, "task", counts)
+    cue_ok = _masks(cue, "cue", counts)
+    absolute = task_ok[0] & cue_ok[0]
+    robust = task_ok[1] & cue_ok[1]
+    intact = np.isfinite(task).all(axis=(1, 2)) & np.isfinite(cue).all(axis=(1, 2))
+    keep = robust if relative else absolute
+    counts.update(
+        integrity_reject=int((~intact).sum()),
+        absolute_amplitude_reject=int((intact & ~absolute).sum()),
+        relative_amplitude_reject=int((intact & ~robust).sum()),
+        absolute_kept=int(absolute.sum()),
+        relative_kept=int(robust.sum()),
+        both_kept=int((absolute & robust).sum()),
+        signal_reject=int((~keep).sum()),
+        left_kept=int((labels[keep] == 0).sum()),
+        right_kept=int((labels[keep] == 1).sum()),
+    )
     if min(counts["left_kept"], counts["right_kept"]) < 6:
         counts["status"] = "Too few matched trials"
         return {}
-    counts["status"] = "OK"
+
+    active, y = task[keep], labels[keep]
+    erd = np.full((len(y), 2), np.nan)
+    if measured_medial:
+        rest = _windows(eeg, baselines, native, "attention", counts)
+        baseline_ok = _masks(rest, "attention", counts)[int(relative)]
+        for i, j in enumerate(np.flatnonzero(keep)):
+            if baseline_ok[j]:
+                before, after = bandpower(rest[j]), bandpower(active[i])
+                if np.all(before > 0) and np.all(after > 0):
+                    erd[i] = 10 * np.log10(after / before)
+    counts["attention_pairs"] = int(np.isfinite(erd).all(axis=1).sum())
+    covariance = _covariances(active)
     arrays = {
-        "x": features(active),
-        "cue": features(cues),
-        "y": np.array(labels),
-        "erd": np.array(erd),
+        "x": _project(covariance, relative=relative),
+        "cue": _project(_covariances(cue[keep]), relative=relative),
+        "y": y,
+        "erd": erd,
     }
-    if hf:
-        arrays["hf"] = np.array(hf)
+    if relative:
+        # Keep a paired control on the exact same trials without removing total power.
+        arrays["full_cov"] = _project(covariance, relative=False)
+    if use_hf:
+        hf = np.stack(
+            [high_frequency(native, start) for start in np.asarray(starts)[keep]]
+        )
+        global_db = hf.mean(axis=1) * (10 / np.log(10))
+        for side, name in enumerate(("left", "right")):
+            counts[f"hf_{name}_db"] = float(np.median(global_db[y == side]))
+        arrays["hf"] = hf - hf.mean(axis=1, keepdims=True) if relative else hf
+    counts["status"] = "OK"
     return arrays
 
 
@@ -198,5 +268,6 @@ def process(path, config):
         native=native,
         measured_medial=not stats["medial_repaired"],
         use_hf=use_hf,
+        relative=config.get("_mi12_relative", False),
     )
     return stats, arrays

@@ -11,6 +11,7 @@ LABEL = {"update_pp": "Recent − first", "center_pp": "Centered − recent"}
 GUIDE = {
     "Design": "Left vs right leg cue. Trn1 is training. BarTrn1 is bar feedback. Test every day after two qualifying Trn1 days. No training on the test day.",
     "Audit": "One row per GDF. Record links to the local private audit. Only OK files enter Visits. Counts of repair, marker loss and window rejection refer to individual recordings.",
+    "Trial QC": "Before file exclusions, compare accepted cue and task pairs under each rule. A single trial may fail both windows. The Audit sheet separates the reasons.",
     "Decoder": "14 channels, 8–30 Hz, OAS log covariance, 105 features. L2 logistic regression with intercept and C = 1. Train on the first 10 valid trials per side on a single earlier day.",
     "Transfer": "Score identical trials after the first eight. BACC is the mean of left and right recalls in %. Fixed uses the first Trn1 day. Recent uses the last earlier Trn1 day.",
     "Centering": "Subtract the first eight unlabelled target vectors' mean and add the recent training mean. Translation adjusts the intercept only. No rotation or subspace selection.",
@@ -34,6 +35,7 @@ LINKS = [
     ("Change", "Progression", "Matched training and feedback days"),
     ("Profiles", "People", "One row per person and task"),
     ("Test days", "Transfer", "Training days and paired scores"),
+    ("Signal retention", "Trial QC", "Paired windows before file exclusions"),
     ("Coverage", "Audit", "Recording exclusions"),
 ]
 
@@ -102,7 +104,24 @@ def absolute(people, effects):
         ]
 
 
-def write(output, tables):
+def write(output, tables, *, relative=False):
+    guide = GUIDE.copy()
+    if relative:
+        guide["Analysis"] = (
+            "Exploratory sensitivity. Both amplitude screening and the representation differ from the original protocol. No physical gain correction. Template selection suspended."
+        )
+        guide["Relative QC"] = (
+            "Within each file, interval and channel, reject log10 peak-to-peak deviations above five scaled MADs (floor 0.1). Bad, flat and incomplete windows remain excluded."
+        )
+        guide["Decoder"] += (
+            " Divide OAS covariance by its trace before projection. Global power is removed from this feature."
+        )
+        guide["Power control"] = (
+            "Compare fixed_pct (unit trace) to full_cov_pct (full covariance) on identical relative-QC trials. Descriptive only."
+        )
+        guide["Controls"] += (
+            " Center log power across channels per trial. Audit also shows side-specific global high-frequency levels in nominal dB."
+        )
     tables["Progression"] = progression(tables)
     people, tests, visits = (tables[k] for k in ("People", "Transfer", "Visits"))
     strict = tests[tests.target10.eq(True)]
@@ -123,7 +142,9 @@ def write(output, tables):
     panels = [
         validation.effects(
             "Legs",
-            "Personal calibration across days",
+            "Relative QC · personal calibration across days"
+            if relative
+            else "Personal calibration across days",
             "Paired BACC change. Both training days contribute ten trials per side. The same test trials score every strategy.",
             "Mean across participants with 95% bootstrap intervals. Holm correction over four contrasts. pp = percentage points.",
             effects,
@@ -133,11 +154,40 @@ def write(output, tables):
     html = page.HEAD.split("<body>")[0].replace(
         "Hand imagery EEG | Transfer and motor physiology", "MI-12 | Leg imagery"
     )
-    html += f"""<body><main><header><small>MI-12 / LEFT AND RIGHT LEG IMAGERY</small>
+    mode = "RELATIVE QC SENSITIVITY" if relative else "ABSOLUTE QC"
+    html += f"""<body><main><header><small>MI-12 / LEFT AND RIGHT LEG IMAGERY / {mode}</small>
     <h1>Transfer to later training and feedback days</h1>
     <p>{visits.person.nunique()} people with usable EEG · {len(visits)} usable recordings · {len(tests)} matched tests</p>
     <p>Trn1 denotes training and BarTrn1 denotes bar feedback. Whole-recording quality control and filtering make this an offline replay.</p>
     <a href="Results.xlsx">Open workbook</a> · <a href="Figures.pptx">Edit figures</a></header>"""
+    if relative:
+        html += f"<p><strong>{guide['Analysis']}</strong></p>"
+    if "Trial QC" in tables:
+        keys = [
+            "task",
+            "timed",
+            "integrity_reject",
+            "absolute_amplitude_reject",
+            "absolute_kept",
+            "relative_amplitude_reject",
+            "relative_kept",
+            "both_kept",
+        ]
+        html += "<h2>Trial retention before file exclusions</h2>"
+        html += page.table(
+            [
+                "Task",
+                "Timed trials",
+                "Failed integrity",
+                "Lost to 200 µV",
+                "Pass 200 µV",
+                "Lost to relative QC",
+                "Pass relative QC",
+                "Pass both",
+            ],
+            tables["Trial QC"][keys].values,
+        )
+        html += "<p>Integrity excludes flat, marked bad or invalid windows first. Each amplitude rule then checks the same remaining cue and task pairs independently. Amplitude values are nominal.</p>"
     html += page.article(panels[0], 1)
     if people.empty:
         html += "<p>No eligible test days. Check the recording audit and source-day counts.</p>"
@@ -155,6 +205,14 @@ def write(output, tables):
             ],
             absolute(people, effects),
         )
+        if relative:
+            control = people.groupby("task")[["fixed_pct", "full_cov_pct"]].mean()
+            control["difference"] = control.fixed_pct - control.full_cov_pct
+            html += "<h2>Total power control</h2><p>First-day decoders on the same trials. Equal weight per person.</p>"
+            html += page.table(
+                ["Task", "Unit trace %", "Full covariance %", "Difference (pp)"],
+                control.round(2).reset_index().values,
+            )
         for panel in trajectories(tables):
             panels.append(panel)
             html += page.article(panel, len(panels))
@@ -255,6 +313,6 @@ def write(output, tables):
     )
     html += "<p>" + escape(rows["Run"][0]["behavior"]) + "</p>"
     html += "".join(
-        f"<p><strong>{k}</strong> · {escape(v)}</p>" for k, v in GUIDE.items()
+        f"<p><strong>{k}</strong> · {escape(v)}</p>" for k, v in guide.items()
     )
-    bundle(output, rows, panels, html + page.END, GUIDE, LINKS)
+    bundle(output, rows, panels, html + page.END, guide, LINKS)

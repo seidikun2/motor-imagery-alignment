@@ -14,6 +14,8 @@ Append `--reported-emg CODE` for each locally reported case of possible muscle u
 
 Open **`results/mi12.zip`** locally. Start with **Study.html**, edit **Figures.pptx** and inspect **Results.xlsx**. Rerunning the command reuses valid local features. Keep the report, log and **`results/mi12.parts/`** private. [Protocol, numerical definitions, review criteria and audit trail](docs/mi12.md).
 
+If the 200 µV limit may be inappropriate for the recording scale, append `--relative-qc` to run a separate [sensitivity analysis](docs/mi12.md#amplitude-sensitivity). It checks a sample first, compares both rejection rules on the same trials and writes **`results/mi12-relative.zip`**. Inspect **Trial QC** before decoding results. Keep the separate `mi12-relative.parts/` cache private. Physical calibration and reference selection remain unresolved in this mode.
+
 ## Check signal quality after the public study
 
 With `results/extensive.zip` and its matching `results/extensive.parts/` in place, run

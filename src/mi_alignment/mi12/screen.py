@@ -73,7 +73,7 @@ def _sensitivity(people, flagged):
             }
 
 
-def evaluate(tables, flagged):
+def evaluate(tables, flagged, *, relative=False):
     """Freeze the first five qualifying Trn1 targets before joining physiology."""
     transfer, visits = tables["Transfer"], tables["Visits"]
     valid = transfer.task.eq("Trn1") & transfer.target10.eq(True)
@@ -89,6 +89,9 @@ def evaluate(tables, flagged):
         [_review(p, early[early.person == p], p in flagged) for p in people],
         columns=list(_review(None, early.iloc[:0], False)),
     )
+    if relative and not tables["Review"].empty:
+        review = tables["Review"]
+        review.loc[~review.flagged, "status"] = "Calibration pending"
     tables.pop("Without flags", None)
     if flagged:
         tables["Without flags"] = pd.DataFrame(
