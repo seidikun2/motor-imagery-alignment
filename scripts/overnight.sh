@@ -9,6 +9,7 @@ case ${1:-} in
     --extensive) module=extensive; log=extensive ;;
     --quality)   module=extensive.quality; log=quality ;;
     --mi12)      module=mi12; log=mi12 ;;
+    --mi12-within) module=mi12.within; log=mi12-within ;;
 esac
 
 if [[ -n ${module:-} ]]; then
@@ -47,6 +48,7 @@ if [[ $# != 1 || ! -d "$1" ]]; then
     echo 'Usage: bash scripts/overnight.sh [--s3-s5|--mechanisms|--transfer] "/path/to/dados_stieger"' >&2
     echo '   or: bash scripts/overnight.sh --extensive /path/to/dados_stieger [--help]' >&2
     echo '   or: bash scripts/overnight.sh --mi12 [--help]' >&2
+    echo '   or: bash scripts/overnight.sh --mi12-within [--help]' >&2
     echo '   or: bash scripts/overnight.sh --quality [--help]' >&2
     echo '   or: bash scripts/overnight.sh --profiles [--report FILE] [--output FILE]' >&2
     echo '   or: bash scripts/overnight.sh --templates [--help]' >&2

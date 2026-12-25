@@ -16,6 +16,16 @@ Open **`results/mi12.zip`** locally. Start with **Study.html**, edit **Figures.p
 
 If the 200 µV limit may be inappropriate for the recording scale, append `--relative-qc` to run a separate [sensitivity analysis](docs/mi12.md#amplitude-sensitivity). It checks a sample first, compares both rejection rules on the same trials and writes **`results/mi12-relative.zip`**. Inspect **Trial QC** before decoding results. Keep the separate `mi12-relative.parts/` cache private. Physical calibration and reference selection remain unresolved in this mode.
 
+### Within-block leg decoding from the relative QC cache
+
+With `results/mi12-relative.zip` and its matching `results/mi12-relative.parts/` together, run
+
+```bash
+bash scripts/overnight.sh --mi12-within
+```
+
+This [chronological offline test](docs/mi12.md#within-block-decoding) reuses the saved features and muscle-use flags. It needs no WAP checkout, mounted data drive or new extraction. Open **`results/mi12-within.zip`** locally. Review **People** for individual results, **Blocks** for exclusions and **Trials** to verify the split and predictions. Keep the report, log and cache private.
+
 ## Check signal quality after the public study
 
 With `results/extensive.zip` and its matching `results/extensive.parts/` in place, run

@@ -109,6 +109,12 @@ def _cosine(a, b):
     return float(np.clip(a @ b / norm, -1, 1)) if norm > 0 else np.nan
 
 
+def agreement(v):
+    """Cosine between the right-minus-left vectors in consecutive halves."""
+    mid = len(v.y) // 2
+    return _cosine(_direction(v.x[:mid], v.y[:mid]), _direction(v.x[mid:], v.y[mid:]))
+
+
 def _markers(x, y, erd):
     """Give each side equal weight. Scale centroid distance by pooled scatter."""
     values = dict.fromkeys(MARKERS.values(), np.nan)
@@ -160,14 +166,19 @@ def _baseline(first, second):
     )
 
 
+def fit_decoder(x, y):
+    """Use the same fixed readout for within-block and across-day decoding."""
+    return LogisticRegression(
+        penalty="l2", C=1.0, fit_intercept=True, solver="lbfgs", max_iter=1000
+    ).fit(x, y)
+
+
 def _fit(v):
     rows = _training_rows(v)
     y = v.y[rows]
 
     def train(x):
-        return LogisticRegression(
-            penalty="l2", C=1.0, fit_intercept=True, solver="lbfgs", max_iter=1000
-        ).fit(x, y)
+        return fit_decoder(x, y)
 
     x = v.x[rows]
     hf = train(v.hf[rows]) if v.hf is not None else None
@@ -300,14 +311,11 @@ def analyse(visits):
             if key["target10"]:
                 take = _training_rows(v)
                 balanced = _markers(v.x[take], v.y[take], v.erd[take])["separation"]
-            mid = len(v.y) // 2
-            first = _direction(v.x[:mid], v.y[:mid])
-            last = _direction(v.x[mid:], v.y[mid:])
             audit.append(
                 {
                     **key,
                     **_markers(v.x, v.y, v.erd),
-                    "agreement": _cosine(first, last),
+                    "agreement": agreement(v),
                     "separation10": balanced,
                     "status": status,
                 }

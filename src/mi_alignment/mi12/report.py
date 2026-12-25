@@ -316,3 +316,152 @@ def write(output, tables, *, relative=False):
         f"<p><strong>{k}</strong> · {escape(v)}</p>" for k, v in guide.items()
     )
     bundle(output, rows, panels, html + page.END, guide, LINKS)
+
+
+def _within_profiles(people):
+    ids = sorted(people.person.unique())
+    for start in range(0, len(ids), 6):
+        panel = fig.Panel(
+            f"Profiles-{start // 6 + 1}",
+            "Cue and task decoding by participant",
+            "Open circle = cue. Filled square = task. Each point averages the same held-out blocks for both windows.",
+            note="Mean balanced accuracy (%). Vertical line at 50%. The cue can already elicit imagery. A blank indicates no eligible block.",
+        )
+        panel.text(0, 12, "Person", 16, fig.INK, True)
+        for x, task, title in [
+            (155, "Trn1", "Training"),
+            (605, "BarTrn1", "Bar feedback"),
+        ]:
+            panel.text(x, 12, title, 16, fig.INK, True)
+            for tick in (0, 25, 50, 75, 100):
+                col = x + 3.6 * tick
+                panel.line(col, 30, col, 191, fig.MUTED if tick == 50 else fig.GRID)
+                panel.text(col, 208, tick, 14, fig.MUTED, False, "middle")
+            for i, person in enumerate(ids[start : start + 6]):
+                y = 44 + i * 27
+                if task == "Trn1":
+                    panel.text(0, y, person, 15, fig.INK)
+                rows = people[(people.person == person) & (people.task == task)]
+                if rows.empty:
+                    continue
+                r = rows.iloc[0]
+                cue, active = x + 3.6 * r.cue_pct, x + 3.6 * r.task_pct
+                panel.line(cue, y, active, y, fig.MUTED, 2)
+                panel.box(cue - 7, y - 7, 14, 14, fig.BLUE, True)
+                panel.box(cue - 5, y - 5, 10, 10, "#FFFFFF", True)
+                panel.box(active - 4, y - 4, 8, 8, fig.GREEN)
+                panel.description += f"{person} {title}, {r.blocks} blocks, cue {r.cue_pct:.1f}%, task {r.task_pct:.1f}%. "
+        yield panel
+
+
+def write_within(output, tables):
+    rows = {
+        key: frame.astype(object).where(frame.notna(), None).to_dict("records")
+        for key, frame in tables.items()
+    }
+    labels = {
+        "above_chance_pp": "Task − 50%",
+        "task_cue_pp": "Task − cue",
+        "task_hf_pp": "Task − HF",
+    }
+    effects = [
+        (f"{r['task']}   {labels[r['contrast']]}   n={r['n']}", r)
+        for r in rows["Effects"]
+        if r["contrast"] in labels
+    ]
+    panels = [
+        validation.effects(
+            "Within",
+            "Left versus right leg decoding within a block",
+            "Train on the first three trials per leg in the early half. Test on every retained trial in the late half.",
+            "Participant means with 95% bootstrap intervals. Holm correction over eight tests. HF uses matched blocks only.",
+            effects,
+            "Balanced accuracy difference (pp)",
+        ),
+        *_within_profiles(tables["People"]),
+    ]
+    guide = {
+        "Design": "Trn1 is training. BarTrn1 is bar feedback. Split retained trials in acquisition order at floor(n/2). Both halves need at least three trials per leg. Fit a new decoder per block.",
+        "Trials": "Eligible blocks only. Trial numbers start at 1 after QC. Left = 0, right = 1. Trained and expanded mark calibration rows. Predictions appear only on late trials.",
+        "Decoder": "14 channels, 8–30 Hz, OAS covariance divided by trace, 105 tangent features at identity. L2 logistic regression with intercept, C = 1, LBFGS. BACC averages both recalls (%).",
+        "Timing": GUIDE["Timing"],
+        "Controls": "Cue uses the same decoder. HF uses spatially centered log power at 40–<90 Hz excluding ±2 Hz around 50/60 Hz. Compare hf_pct with matched_task_pct on the same blocks. HF cannot identify muscle activity.",
+        "Sensitivity": "Expanded uses the largest balanced sample in the early half, taking the earliest trials per leg. Parity uses only odd/even retained trial order. Unflagged omits reported muscle use. All are descriptive.",
+        "Order": "Switch_pct counts leg changes between consecutive retained trials (%). Parity only checks alternation after QC. Other temporal structure and drift can remain.",
+        "Geometry": "Compare the six training trials with 256 late draws of three trials per leg. Average valid cosines of right-minus-left directions and late separations within block. Zero-length directions have no cosine.",
+        "Physiology": GUIDE["Physiology"],
+        "Markers": "Early ERD uses calibration trials. Late ERD uses all test trials. Medial mu and beta suppression alone cannot establish side specificity. Separation divides centroid distance by pooled scatter.",
+        "Inference": "Average paired differences by participant and task. Two-sided sign flips, 10,000 participant bootstrap draws, 95% intervals. Holm correction across three BACC contrasts and cosine per task. Descriptive only below three people.",
+        "Limits": "Whole-recording preprocessing and relative QC use the full file. Timing, movement and feedback can contribute to decoding. Keep this exploratory offline report private.",
+    }
+    shortcuts = [
+        (
+            "Overview",
+            "Summary",
+            "All participants and sensitivity to reported muscle use",
+        ),
+        ("Tests", "Effects", "BACC contrasts and directional cosine"),
+        ("Profiles", "People", "Participant means within each task"),
+        (
+            "Coverage",
+            "Blocks",
+            "Chronological counts, exclusions, scores and physiology",
+        ),
+        ("Predictions", "Trials", "Calibration flags and held-out predictions"),
+        ("Provenance", "Run", "Feature version, settings and hashes"),
+    ]
+    blocks, trials = tables["Blocks"], tables["Trials"]
+    html = page.HEAD.split("<body>")[0].replace(
+        "Hand imagery EEG | Transfer and motor physiology",
+        "MI-12 | Within-block decoding",
+    )
+    html += f"""<body><main><header><small>MI-12 / LEG IMAGERY / CHRONOLOGICAL OFFLINE TEST</small>
+    <h1>From early calibration to later trials</h1>
+    <p>{trials.person.nunique()} participants · {blocks.status.eq("OK").sum()} of {len(blocks)} approved blocks eligible · {trials.phase.eq("late").sum()} held-out trials</p>
+    <p>Each block starts a new calibration. The target is the instructed leg. Decoding can reflect preparation, movement or feedback as well as imagery.</p>
+    <a href="Results.xlsx">Open workbook</a> · <a href="Figures.pptx">Edit figures</a></header>"""
+    html += page.article(panels[0], 1)
+    cols = [
+        "task",
+        "sample",
+        "n",
+        "blocks",
+        "task_pct",
+        "cue_pct",
+        "matched_task_pct",
+        "hf_pct",
+        "parity_pct",
+        "expanded_pct",
+    ]
+    html += "<h3>Mean balanced accuracy by participant group (%)</h3>"
+    html += page.table(
+        [
+            "Task",
+            "Sample",
+            "People",
+            "Blocks",
+            "Task EEG",
+            "Cue",
+            "Task with HF",
+            "HF",
+            "Parity",
+            "Expanded",
+        ],
+        tables["Summary"][cols].round(2).astype(object).fillna("—").values,
+    )
+    html += "<p>Task with HF and HF use only blocks with high-frequency data. Expanded uses more early trials when available. The late test stays fixed.</p>"
+    html += "".join(page.article(p, i) for i, p in enumerate(panels[1:], 2))
+    html += "<aside><h2>Stability of the right-minus-left EEG pattern</h2><p>Positive cosine indicates a consistent direction across halves. Near zero indicates little directional agreement. Negative values indicate reversal.</p>"
+    cosine = tables["Effects"].query("contrast == 'cosine'")
+    html += page.table(
+        ["Task", "People", "Mean cosine", "Lower 95%", "Upper 95%", "Holm p"],
+        cosine[["task", "n", "estimate", "lo", "hi", "p_holm"]]
+        .round(4)
+        .astype(object)
+        .fillna("—")
+        .values,
+    )
+    html += "<h3>Methods and interpretation</h3>" + "".join(
+        f"<p><strong>{k}</strong> · {escape(v)}</p>" for k, v in guide.items()
+    )
+    bundle(output, rows, panels, html + page.END, guide, shortcuts)

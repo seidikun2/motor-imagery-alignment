@@ -3,9 +3,10 @@
 import json
 import secrets
 from hashlib import sha256
+from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from zipfile import BadZipFile
+from zipfile import BadZipFile, ZipFile
 
 import numpy as np
 import pandas as pd
@@ -190,20 +191,117 @@ def scan(catalog, root, config, directory, source_id, *, continue_after_check=Fa
     return audit
 
 
+def _visit(r, data):
+    return analysis.Visit(
+        r.person,
+        int(r.day),
+        r.task,
+        data["x"],
+        data["y"],
+        data["cue"],
+        data["erd"],
+        data.get("hf"),
+        data.get("full_cov"),
+    )
+
+
 def visits(audit):
     for r in audit[audit.status.eq("OK")].itertuples():
         with np.load(r.cache, allow_pickle=False) as data:
-            yield analysis.Visit(
-                r.person,
-                int(r.day),
-                r.task,
-                data["x"],
-                data["y"],
-                data["cue"],
-                data["erd"],
-                data.get("hf"),
-                data.get("full_cov"),
+            yield _visit(r, data)
+
+
+def relative_index(report):
+    """Match the post-quarantine roster to its local cache, including initial days."""
+    directory = report.with_suffix(".parts")
+    private = directory / "private-audit.csv"
+    if not report.is_file() or not private.is_file():
+        raise ValueError(
+            "Keep the relative QC ZIP and its matching .parts directory together."
+        )
+    keys = ["person", "day", "task"]
+    link = ["record", *keys]
+    with (
+        ZipFile(report) as archive,
+        pd.ExcelFile(BytesIO(archive.read("Results.xlsx"))) as book,
+    ):
+        sheets = ["Run", "Audit", "Visits", "Review"]
+        if "Baseline" in book.sheet_names:
+            sheets.append("Baseline")
+        tables = pd.read_excel(book, sheet_name=sheets, header=1)
+    run = tables["Run"].iloc[0]
+    if run.analysis != "Relative QC sensitivity" or run.covariance != "OAS / trace":
+        raise ValueError(
+            "Expected the MI-12 relative QC report with trace normalization."
+        )
+    audit = tables["Audit"].query("status == 'OK'")
+    # Visits.status describes across-day transfer eligibility, not signal quality.
+    visits = tables["Visits"]
+    review = tables["Review"][["person", "flagged"]]
+    order = tables["Baseline"].person.tolist() if "Baseline" in tables else []
+
+    local = pd.read_csv(private, usecols=[*link, "status", "fingerprint", "cache"])
+    local = local[local.status.eq("OK")]
+    index = (
+        local.merge(
+            audit[[*link, "hf_available", "attention_pairs"]], on=link, validate="1:1"
+        )
+        .merge(visits, on=keys, validate="1:1")
+        .merge(review, on="person", validate="m:1")
+    )
+    if not (
+        0 < len(index) == len(visits) == len(audit) == len(local)
+        and index.record.is_unique
+        and index.record.notna().all()
+        and index.flagged.isin([True, False]).all()
+        and index.fingerprint.notna().all()
+        and index.fingerprint.is_unique
+        and index.cache.notna().all()
+    ):
+        raise ValueError(
+            "The relative report and private audit do not match. Check the original pair."
+        )
+    index["flagged"] = index.flagged.astype(bool)
+    # Keep participant numbers stable across private comparisons without exporting the key.
+    ids = dict.fromkeys(order + sorted(index.person.unique()))
+    index["person"] = index.person.map(
+        {key: f"P{i:02}" for i, key in enumerate(ids, 1)}
+    )
+    index["cache"] = index.cache.map(lambda name: directory / Path(name).name)
+    return index.sort_values(["person", "day", "task"]), run.feature_version
+
+
+def cached_visit(r):
+    """Fail closed on stale, incomplete or incompatible trial arrays."""
+    try:
+        if r.cache.suffix != ".npz" or r.cache.is_symlink():
+            raise ValueError
+        with np.load(r.cache, allow_pickle=False) as data:
+            meta = json.loads(data["meta"].item())
+            v = _visit(r, data)
+        markers = analysis._markers(v.x, v.y, v.erd)
+        if (
+            meta["status"] == "OK"
+            and meta["fingerprint"] == r.fingerprint
+            and v.full_cov is not None
+            and (v.hf is not None) == r.hf_available
+            and np.isfinite(v.erd).all(axis=1).sum() == r.attention_pairs
+            and analysis._counts(v.y) == (r.left_n, r.right_n)
+            and analysis._counts(v.y[analysis.PREFIX :]) == (r.left_test, r.right_test)
+            and np.allclose(
+                [analysis.agreement(v), *markers.values()],
+                [r.agreement, *[getattr(r, k) for k in markers]],
+                equal_nan=True,
+                atol=1e-8,
+                rtol=1e-8,
             )
+        ):
+            return v
+    except (ValueError, KeyError, TypeError, BadZipFile, OSError, EOFError):
+        pass
+    raise ValueError(
+        f"Missing or inconsistent cache for record {r.record}. Check the original .parts directory."
+    )
 
 
 def behavior(config, audit):
