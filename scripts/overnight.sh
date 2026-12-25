@@ -7,6 +7,7 @@ case ${1:-} in
     --profiles)  module=paper.matching; log=profiles-overnight ;;
     --templates) module=paper.templates; log=templates ;;
     --extensive) module=extensive; log=extensive ;;
+    --quality)   module=extensive.quality; log=quality ;;
 esac
 
 if [[ -n ${module:-} ]]; then
@@ -24,7 +25,7 @@ if [[ -n ${module:-} ]]; then
     run_study() {
         date -Is
         local -a runtime=(uv run --locked)
-        if [[ $module == extensive ]]; then runtime+=(--python 3.12); fi
+        if [[ $module == extensive* ]]; then runtime+=(--python 3.12); fi
         "${inhibit[@]}" "${runtime[@]}" python -u -m "mi_alignment.$module" "$@" || return $?
         if [[ $module != extensive ]]; then return 0; fi
         for option in "$@"; do
@@ -44,6 +45,7 @@ fi
 if [[ $# != 1 || ! -d "$1" ]]; then
     echo 'Usage: bash scripts/overnight.sh [--s3-s5|--mechanisms|--transfer] "/path/to/dados_stieger"' >&2
     echo '   or: bash scripts/overnight.sh --extensive /path/to/dados_stieger [--help]' >&2
+    echo '   or: bash scripts/overnight.sh --quality [--help]' >&2
     echo '   or: bash scripts/overnight.sh --profiles [--report FILE] [--output FILE]' >&2
     echo '   or: bash scripts/overnight.sh --templates [--help]' >&2
     exit 2

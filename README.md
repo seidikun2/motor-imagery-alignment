@@ -2,6 +2,29 @@
 
 Can we detect a reproducible hand representation in EEG, relate its changes to motor physiology and improve decoding at a later visit?
 
+## Check signal quality after the public study
+
+With `results/extensive.zip` and its matching `results/extensive.parts/` in place, run
+
+```bash
+bash scripts/overnight.sh --quality
+```
+
+Open **`results/quality.zip`**. Start with **Study.html**. The figures are editable as SVG or PowerPoint. **Results.xlsx** includes subject estimates, trial exclusions and statistical tests. The command reuses the saved public trial features, leaves the input study unchanged and needs neither raw recordings nor model weights. **MI-12 stays reserved.**
+
+| Question | Comparison | Workbook |
+|---|---|---|
+| Does the right-minus-left direction persist? | Future versus own source cosine. Reverse follow-up labels together within each person. | Geometry · self_cos |
+| Is the direction shared? | Future versus the mean of other source directions. Reverse each person's labels across all visits together and rebuild peer references, preserving individual stability. | Geometry · shared_cos |
+| Does an individual component remain? | Self minus peer cosine after removing a common axis estimated without either person. | Geometry · residual_advantage |
+| Is source beta lateralization related to these outcomes? | Compare raw and partial Spearman correlations, adjusting for pre-cue beta SNR, artifact rate and hand counts at source and follow-up. | Associations · Quality |
+
+**Trial selection.** Compare original and balanced contrasts on the same participants, visits and donors. The balanced analysis uses only second halves, separate from the first-half source marker. Exclude trials above 200 µV peak-to-peak and draw 16 per hand without replacement 128 times. The cache lacks per-trial flat-channel flags. Paired changes and their intervals capture the combined effects of block choice, amplitude screening and trial counts. See **Eligibility** for losses.
+
+**Inference.** Average future visits within participants. Report each dataset separately. Mean cosine intervals delete one person at a time and rebuild references. Rank tests condition on the fitted references. Holm correction covers three outcomes across four datasets per design and model. Original split-half agreement is a separate sensitivity analysis because it may capture motor physiology as well as measurement noise. Follow-up controls make this an exploratory offline analysis.
+
+Use `--report DIR/extensive.zip` for another results directory. With only the ZIP, `--summary-only` writes `quality-summary.zip` with archive associations and no trial-level tests.
+
 ## Run the public study
 
 From the repository root with [uv](https://docs.astral.sh/uv/) installed, run one foreground command.

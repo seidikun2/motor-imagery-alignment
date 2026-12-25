@@ -239,7 +239,32 @@ def publish(folder, tables, status, complete=False):
             ],
         )
     html += page.table(["Method", "Definition"], GUIDE.items()) + page.END
-    with TemporaryDirectory(dir=folder) as tmp:
+    bundle(
+        path,
+        tables,
+        panels,
+        html,
+        GUIDE,
+        shortcuts=[
+            ("A   Physiology", "A Power", "ERD/ERS by hemisphere"),
+            ("B   Representation", "B Tests", "Condition axes and transfer"),
+            ("C   Practice", "C Associations", "Within and between participants"),
+            ("C   Forecast", "C Prediction", "Held-out error"),
+            (
+                "D   Foundation models",
+                "D Comparisons",
+                "Paired benefits and losses",
+            ),
+        ],
+    )
+    if complete:
+        path = path.replace(folder / "extensive.zip")
+    print(f"Saved · {path}", flush=True)
+
+
+def bundle(path, tables, panels, html, guide, shortcuts):
+    """Publish the same three editable outputs atomically for both studies."""
+    with TemporaryDirectory(dir=path.parent) as tmp:
         root = Path(tmp)
         (root / "Study.html").write_text(html, encoding="utf-8")
         figures.slides(root / "Figures.pptx", panels)
@@ -247,23 +272,10 @@ def publish(folder, tables, status, complete=False):
         workbook.write(
             root / "Results.xlsx",
             study,
-            guide=GUIDE,
-            shortcuts=[
-                ("A   Physiology", "A Power", "ERD/ERS by hemisphere"),
-                ("B   Representation", "B Tests", "Condition axes and transfer"),
-                ("C   Practice", "C Associations", "Within and between participants"),
-                ("C   Forecast", "C Prediction", "Held-out error"),
-                (
-                    "D   Foundation models",
-                    "D Comparisons",
-                    "Paired benefits and losses",
-                ),
-            ],
+            guide=guide,
+            shortcuts=shortcuts,
         )
         with ZipFile(root / "archive.zip", "w", compression=ZIP_DEFLATED) as z:
             for name in ("Study.html", "Figures.pptx", "Results.xlsx"):
                 z.write(root / name, name)
         (root / "archive.zip").replace(path)
-    if complete:
-        path = path.replace(folder / "extensive.zip")
-    print(f"Saved · {path}", flush=True)
