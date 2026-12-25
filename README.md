@@ -1,6 +1,18 @@
-# Hand motor imagery across sessions and datasets
+# Motor imagery across sessions and datasets
 
-Can we detect a reproducible hand representation in EEG, relate its changes to motor physiology and improve decoding at a later visit?
+Does a stable EEG contrast help us decode left and right imagery on a later day? The hand cohorts and the MI-12 leg protocol have distinct sensors, timing and controls. Analyze them separately.
+
+## MI-12 · leg imagery and control with feedback
+
+Keep the trusted WAP checkout alongside this repository. Mount its data drive and check the root in its local configuration. From this repository run
+
+```bash
+bash scripts/overnight.sh --mi12
+```
+
+Append `--reported-emg CODE` for each locally reported case of possible muscle use. These cases stay in the main analysis. They are ineligible as reference candidates and the workbook also shows the results without them. Supply the same flags on every run. Use `--wap PATH` for another checkout or `--root PATH` to override the GDF directory.
+
+Open **`results/mi12.zip`** locally. Start with **Study.html**, edit **Figures.pptx** and inspect **Results.xlsx**. Rerunning the command reuses valid local features. Keep the report, log and **`results/mi12.parts/`** private. [Protocol, numerical definitions, review criteria and audit trail](docs/mi12.md).
 
 ## Check signal quality after the public study
 
@@ -10,7 +22,7 @@ With `results/extensive.zip` and its matching `results/extensive.parts/` in plac
 bash scripts/overnight.sh --quality
 ```
 
-Open **`results/quality.zip`**. Start with **Study.html**. The figures are editable as SVG or PowerPoint. **Results.xlsx** includes subject estimates, trial exclusions and statistical tests. The command reuses the saved public trial features, leaves the input study unchanged and needs neither raw recordings nor model weights. **MI-12 stays reserved.**
+Open **`results/quality.zip`**. Start with **Study.html**. The figures are editable as SVG or PowerPoint. **Results.xlsx** includes subject estimates, trial exclusions and statistical tests. The command reuses the saved public trial features, leaves the input study unchanged and needs neither raw recordings nor model weights.
 
 | Question | Comparison | Workbook |
 |---|---|---|
@@ -44,7 +56,7 @@ bash scripts/overnight.sh --extensive "/path/to/dados_stieger"
 
 ### Data and resumption
 
-Keep recordings outside the project. Only the four named public datasets are eligible. **MI-12 stays reserved for independent validation.** The public analyses are exploratory. Stieger follow-ups have already been examined in earlier work.
+Keep recordings outside the project. Only the four named public datasets are eligible. The public analyses are exploratory. Stieger follow-ups have already been examined in earlier work.
 
 | Local data | Use |
 |---|---|
@@ -128,7 +140,7 @@ This writes **`results/templates-farabbi.zip`**. If the optional download or inp
 | `cues`, `labels` | Ordered zero-based cue samples and matching integers, 1 right, 2 left, optional 3 and 4 for other classes |
 | `stops` | Optional first forbidden sample per trial. Include for variable-length trials that can end before +3 s |
 
-Additional participants stay in separate cohort tables. They never enter another dataset’s training pool. **MI-12 stays reserved** until its native event codes, timing, reference, channels and session order are verified. A further candidate is [Forenzo and He](https://doi.org/10.1184/R1/23677098), restricted to the two 1D left/right imagery sessions. Its 2D and attention tasks need separate protocols.
+Additional participants stay in separate cohort tables. They never enter another dataset’s training pool. The [leg study](docs/mi12.md) has its own entry point. A further candidate is [Forenzo and He](https://doi.org/10.1184/R1/23677098), restricted to the two 1D left/right imagery sessions. Its 2D and attention tasks need separate protocols.
 
 ## Test participant profiles and donor matching
 

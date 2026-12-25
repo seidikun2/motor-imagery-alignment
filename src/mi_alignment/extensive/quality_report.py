@@ -20,7 +20,7 @@ QUESTIONS = {
     ),
 }
 GUIDE = {
-    "Scope": "Exploratory reanalysis of public EEG. MI-12 remains reserved. Stieger S5 to S7–11, OpenBMI and BCI IV 2a S1 to S2, Zhou S1 to S2–7. Only available visits enter each mean.",
+    "Scope": "Exploratory reanalysis of public EEG. MI-12 is analyzed separately. Stieger S5 to S7–11, OpenBMI and BCI IV 2a S1 to S2, Zhou S1 to S2–7. Only available visits enter each mean.",
     "Hand contrast": "Unit vector from the left to the right task centroid. Seven channels, 28 beta log-covariance coordinates at the identity, +2 to +3 s after cue. Stieger includes cursor feedback.",
     "Stability": "Cosine of the future direction with the same person's source direction. A shared response can also produce stability.",
     "Sharing": "Cosine with the normalized mean source direction of all other eligible people in the same dataset. No follow-up features enter the reference.",

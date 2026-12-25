@@ -8,6 +8,7 @@ case ${1:-} in
     --templates) module=paper.templates; log=templates ;;
     --extensive) module=extensive; log=extensive ;;
     --quality)   module=extensive.quality; log=quality ;;
+    --mi12)      module=mi12; log=mi12 ;;
 esac
 
 if [[ -n ${module:-} ]]; then
@@ -18,7 +19,7 @@ if [[ -n ${module:-} ]]; then
     export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
     inhibit=()
     if command -v systemd-inhibit >/dev/null && systemd-inhibit --what=sleep true 2>/dev/null; then
-        inhibit=(systemd-inhibit --what=sleep --mode=block --why="Longitudinal hand imagery analysis")
+        inhibit=(systemd-inhibit --what=sleep --mode=block --why="Longitudinal motor imagery analysis")
     else
         echo "Sleep inhibition unavailable. Keep the computer awake."
     fi
@@ -45,6 +46,7 @@ fi
 if [[ $# != 1 || ! -d "$1" ]]; then
     echo 'Usage: bash scripts/overnight.sh [--s3-s5|--mechanisms|--transfer] "/path/to/dados_stieger"' >&2
     echo '   or: bash scripts/overnight.sh --extensive /path/to/dados_stieger [--help]' >&2
+    echo '   or: bash scripts/overnight.sh --mi12 [--help]' >&2
     echo '   or: bash scripts/overnight.sh --quality [--help]' >&2
     echo '   or: bash scripts/overnight.sh --profiles [--report FILE] [--output FILE]' >&2
     echo '   or: bash scripts/overnight.sh --templates [--help]' >&2

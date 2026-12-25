@@ -1,0 +1,156 @@
+"""Resumable MI-12 extraction. Paths, dates and the identity key stay on the local disk."""
+
+import json
+import secrets
+from hashlib import sha256
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from zipfile import BadZipFile
+
+import numpy as np
+import pandas as pd
+
+from .. import checkpoints, mechanisms
+from . import analysis, recordings
+
+TASKS = analysis.TASKS
+PRIVATE = ["subject", "date", "relpath", "error", "fingerprint", "cache"]
+
+
+def version(wap, config):
+    paths = [
+        Path(recordings.__file__),
+        Path(mechanisms.__file__),
+        *sorted((wap / "wap").glob("*.py")),
+    ]
+    code = [sha256(p.read_bytes()).hexdigest() for p in paths]
+    return checkpoints.digest([checkpoints.software_hash(code), config])
+
+
+def eligibility(row):
+    if row.cohort != "study" or row.type not in TASKS:
+        return "Other cohort or block"
+    if row.inventory_issue or pd.isna(row.date):
+        return "Check identity or date"
+    return "Pending"
+
+
+def inventory(catalog, directory):
+    """Use only the WAP study roster. Each identifier is specific to the local cache."""
+    key = directory / "private.key"
+    if not key.exists():
+        key.write_bytes(secrets.token_bytes(32))
+    salt = key.read_bytes()
+    frame = catalog[["subject", "date", "relpath"]].copy()
+    frame["record"] = np.arange(1, len(frame) + 1)
+    frame["person"] = frame.subject.map(
+        lambda s: "P" + sha256(salt + s.encode()).hexdigest()[:10]
+    )
+    frame["day"] = (frame.date - frame.groupby("subject").date.transform("min")).dt.days
+    frame["task"] = catalog.type.where(catalog.type.isin(TASKS), "Other")
+    frame["status"] = catalog.apply(eligibility, axis=1)
+    return frame
+
+
+def process_one(path, config, directory, source_id):
+    """Commit a complete feature file atomically. Exceptions are retried on the next run."""
+    info = path.stat()
+    key = checkpoints.digest([source_id, str(path), info.st_size, info.st_mtime_ns])
+    target = directory / f"{key}.npz"
+    if target.is_file():
+        try:
+            with np.load(target, allow_pickle=False) as cache:
+                meta = json.loads(cache["meta"].item())
+                if meta["status"] != "OK" or all(
+                    np.isfinite(cache[k]).all() for k in ("x", "cue", "y")
+                ):
+                    return dict(meta, cache=target)
+        except (ValueError, KeyError, BadZipFile, OSError, EOFError):
+            pass
+    meta, features = recordings.process(path, config)
+    with TemporaryDirectory(dir=directory) as tmp:
+        part = Path(tmp) / "data.npz"
+        np.savez(part, meta=json.dumps(meta), **features)
+        part.replace(target)
+    return dict(meta, cache=target)
+
+
+def quarantine(audit):
+    """Quarantine both sides of any collision. Never choose a file by its outcome."""
+    if "fingerprint" in audit:
+        duplicate = audit.fingerprint.notna() & audit.fingerprint.duplicated(keep=False)
+        audit.loc[duplicate, "status"] = "Repeated EEG"
+    keys = ["person", "day", "task"]
+    conflict = audit.duplicated(keys, keep=False)
+    audit.loc[conflict & audit.status.eq("OK"), "status"] = (
+        "Multiple files for day and task"
+    )
+
+
+def scan(catalog, root, config, directory, source_id):
+    directory.mkdir(parents=True, exist_ok=True)
+    index = inventory(catalog, directory)
+    rows = []
+    for i, row in enumerate(index.to_dict("records"), 1):
+        if row["status"] == "Pending":
+            try:
+                row.update(
+                    process_one(root / row["relpath"], config, directory, source_id)
+                )
+            except (
+                OSError,
+                ValueError,
+                RuntimeError,
+                EOFError,
+                IndexError,
+                OverflowError,
+                TypeError,
+                KeyError,
+                AssertionError,
+            ) as exc:
+                # One malformed GDF must not discard an overnight run. Keep details local.
+                row.update(
+                    status="Read or QC error", error=f"{type(exc).__name__} {exc}"
+                )
+        rows.append(row)
+        if i == 1 or i % 25 == 0 or i == len(index):
+            print(f"{i}/{len(index)} files checked", flush=True)
+    audit = pd.DataFrame(rows)
+    quarantine(audit)
+    audit.to_csv(directory / "private-audit.csv", index=False)
+    return audit
+
+
+def visits(audit):
+    for r in audit[audit.status.eq("OK")].itertuples():
+        with np.load(r.cache, allow_pickle=False) as data:
+            yield analysis.Visit(
+                r.person,
+                int(r.day),
+                r.task,
+                data["x"],
+                data["y"],
+                data["cue"],
+                data["erd"],
+                data.get("hf"),
+            )
+
+
+def behavior(config, audit):
+    """Only unambiguous date-level matches. These recorded scores never train a model."""
+    from wap.behavioral import load_behavioral
+
+    scores, _ = load_behavioral(config)
+    if scores.empty:
+        return pd.DataFrame(), "No score workbook"
+    keys = ["subject", "date"]
+    scores = scores[~scores.duplicated(keys, keep=False) & scores.issue.eq("")].copy()
+    dates = audit.loc[audit.status.eq("OK"), keys + ["person", "day"]].drop_duplicates()
+    match = dates.merge(scores, on=keys, validate="one_to_one")
+    out = match[["person", "day"]].copy()
+    for task in ("trn", "bartrn"):
+        out[task + "_score_pct"] = match["recorded_" + task + "_score"] * 100
+    out["tactile"] = match.tactile_condition.where(
+        match.tactile_condition.isin(["ON", "OFF", "FAULT"]), "Unknown"
+    )
+    return out, f"{len(out)} unique participant-days matched"

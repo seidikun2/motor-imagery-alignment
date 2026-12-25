@@ -43,11 +43,11 @@ assert tuple(ZHOU[i] for i in zhou.PICKS) == readers.COMMON
 
 
 def public(path):
-    """Refuse reserved roots, including aliases and links to reserved directories."""
+    """Keep the leg protocol separate, including through directory aliases."""
     path = Path(path).expanduser()
     for value in (path, path.resolve()):
         if any("mi12" in re.sub("[^a-z0-9]", "", k.lower()) for k in value.parts):
-            raise ValueError("MI-12 is reserved. Use only the named public recordings.")
+            raise ValueError("This command is reserved for public data. Use mi_alignment.mi12 for MI-12.")
     return path
 
 

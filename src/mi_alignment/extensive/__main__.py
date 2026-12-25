@@ -15,7 +15,7 @@ from . import encoder, evidence, foundation, pipeline, recordings, report
 
 
 def arguments():
-    cli = argparse.ArgumentParser(description="Public EEG study. MI-12 stays reserved.")
+    cli = argparse.ArgumentParser(description="Public EEG study. Use mi_alignment.mi12 for legs.")
     cli.add_argument("native", type=recordings.public, help="Stieger MAT directory")
     cli.add_argument(
         "--root", type=recordings.public, help="Parent of OpenBMI and 001-2014"

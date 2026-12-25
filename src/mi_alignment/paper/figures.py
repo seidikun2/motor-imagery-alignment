@@ -301,7 +301,7 @@ def slides(path, panels):
     deck = Presentation()
     deck.slide_width = Pt(WIDTH + 64)
     deck.slide_height = Pt(HEIGHT + 142)
-    deck.core_properties.title = "Hand motor imagery | EEG decoding"
+    deck.core_properties.title = "Motor imagery | EEG decoding"
     for i, panel in enumerate(panels, 1):
         slide = deck.slides.add_slide(deck.slide_layouts[6])
         labels = Panel("", "", "")

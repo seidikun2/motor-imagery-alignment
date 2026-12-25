@@ -56,7 +56,7 @@ def write(path, study, *, guide=GUIDE, shortcuts=None):
         "strings_to_urls": False,
     }
     with xlsxwriter.Workbook(path, options) as book:
-        book.set_properties({"title": "Hand imagery EEG | Study results"})
+        book.set_properties({"title": "Motor imagery EEG | Study results"})
         index = book.add_worksheet("Index")
         info = book.add_worksheet("Guide")
         header = book.add_format(
@@ -101,7 +101,11 @@ def write(path, study, *, guide=GUIDE, shortcuts=None):
                 ws.write_row(n + 1, 0, row)
             if n:
                 ws.autofilter(1, 0, n + 1, len(fields) - 1)
-            level = "Individual" if "participant" in fields else "Summary"
+            level = (
+                "Individual"
+                if "participant" in fields or "person" in fields
+                else "Summary"
+            )
             catalog.append((name, section, level, n, source))
 
         derived = (
@@ -164,7 +168,7 @@ def write(path, study, *, guide=GUIDE, shortcuts=None):
         index.set_column(4, 4, 52)
         index.set_row(0, 28)
         index.write_url("A1", "internal:Guide!A1", string="Reading guide and units")
-        index.write("B1", "Hand imagery EEG   /   Private study tables", label)
+        index.write("B1", "Motor imagery EEG   /   Private study tables", label)
         shortcuts = shortcuts or [
             (
                 "Q1   Cross-dataset decoding",

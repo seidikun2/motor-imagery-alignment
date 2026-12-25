@@ -10,7 +10,7 @@ from . import recordings
 
 NAMES = {**evidence.NAMES, "zhou": "Zhou"}
 GUIDE = {
-    "Scope": "Exploratory public EEG. Left and right refer to instructed targets. S1 in Stieger precedes an intervention or wait. MI-12 remains reserved.",
+    "Scope": "Exploratory public EEG. Left and right refer to instructed targets. S1 in Stieger precedes an intervention or wait. MI-12 is analyzed separately.",
     "Timing": "Relative to the cue, baseline −1.5 to −0.5 s, early +0.75 to +1.75 s, task +2 to +3 s. Stieger task includes cursor feedback. Protocols differ.",
     "A · Power": "First-half C3/C4, dB = 10 log10(task / baseline), averaged equally over hands. Negative means suppression. Lateralization is ipsilateral minus contralateral. Mu 8–<13 Hz and beta 13–<30 Hz.",
     "A · Checks": "Split rank correlation and absolute single-measure ICC(A,1) use the source visit only. Peak bins are fixed from the first available pre-cue block. Laplacian, posterior, EMG or EOG checks depend on the montage.",

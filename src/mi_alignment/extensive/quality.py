@@ -40,7 +40,7 @@ def load(path):
         )
     for frame in sheets.values():
         if not frame.dataset.isin(recordings.SOURCES).all():
-            raise ValueError("Non-public dataset. MI-12 is reserved.")
+            raise ValueError("Non-public dataset. Use mi_alignment.mi12 for leg imagery.")
     visits = sheets["Visits"]
     if (
         visits.duplicated(ID).any()

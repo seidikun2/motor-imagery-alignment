@@ -47,6 +47,6 @@ Same-trial EEG and decoding measures share signals and labels. The original cont
 
 Keep the profiles continuous. Two observations cannot distinguish a persistent trend from a fluctuation. Define a useful change margin for each endpoint before validation. Evidence of practical stability requires enough precision to rule out meaningful changes in both directions. An inconclusive interval leaves the trajectory unresolved. With sufficient repeated visits, model participant intercepts and slopes, baseline and ceiling effects, intervention timing, actual training exposure and missingness. Evaluate proposed subgroups or an expert template on independent people and reserved sessions.
 
-## Proposed MI-12 extension
+## MI-12
 
-First verify the task definitions, chronology, feedback and outcome fields. Reserve the final fifth of each participant's ordered data before fitting or selecting any pipeline. Separate change within Trn from transfer from Trn to BarTrn. Track behavior, within-session separability and physiology on matched task segments. Set a practical margin and estimate measurement error before arguing for a plateau. Compare against a suitable control before attributing change to training. This is a study plan. The current CLI reads Stieger and synthetic profiles only.
+The [leg study](mi12.md) uses each person's first two eligible training days to describe their initial EEG profile. It tests later training and feedback visits separately, with additional comparisons on common dates.

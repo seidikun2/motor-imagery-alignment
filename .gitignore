@@ -5,6 +5,7 @@ data/
 results/
 *.mat
 *.edf
+*.gdf
 *.zip
 .pytest_cache/
 
