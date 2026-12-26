@@ -2,6 +2,24 @@
 
 Does a stable EEG contrast help us decode left and right imagery on a later day? The hand cohorts and the MI-12 leg protocol have distinct sensors, timing and controls. Analyze them separately.
 
+## Cross-dataset analysis
+
+Run the [chronological comparison](src/mi_alignment/comparison/Methods.md) from this repository.
+
+```bash
+bash scripts/overnight.sh --study
+```
+
+Open **results/study.zip**. Read **Study.pdf**, then **coverage**, **issues** and **focus** in **Results.xlsx**. Edit the vector figures in **Figures/**. Rerun to resume. Keep local outputs and the entire **study.parts** cache private.
+
+Keep [motor-imagery-foundation-models](https://github.com/seidikun2/motor-imagery-foundation-models) beside this checkout or set `--foundation PATH`. Update both repositories before running. The study reads the verified **results/extensive.parts** cache here and **results/MI-12-round4** in the companion project. That project supplies the optional **src/motor_imagery/paired_models.py** extension and native MI-12 readers. Neural dependencies use an isolated Python 3.12 environment. The first run may download packages and a CBraMod checkpoint. No EEG datasets are downloaded. Supply a Braindecode release directory with `--cb-weights DIR` to use local weights.
+
+Stieger discovery checks **~/Datasets/dados_stieger** and mounted Linux drives under **/media/$USER**. Use `--native PATH` if several drives contain the dataset.
+
+Use `--datasets mi12_Trn1 mi12_BarTrn1 stieger` to restrict cohorts. Use `--models ubm` to reuse UBM only or `--models` alone for conventional methods. The default adds EEGNeX, EEGConformer and frozen CBraMod with matched controls when available. No architecture search or fine-tuning is conducted here.
+
+Optional public data directories under **~/Datasets** include **Zhou2020**, **Farabbi2020**, **Zuo2025** (extracted [Figshare MAT](https://doi.org/10.6084/m9.figshare.28740260.v3) or **nm001372** BrainVision) and **nm000316** ([IMU-MI_A](https://github.com/nemarDatasets/nm000316), EDF with event sidecars). Use `--root` for the replication folder, `--native` for Stieger, or `--zhou`, `--farabbi`, `--zuo`, `--imu` for explicit directories. Absent cohorts stay visible in coverage.
+
 ## MI-12 · leg imagery and control with feedback
 
 Keep the trusted WAP checkout alongside this repository. Mount its data drive and check the root in its local configuration. From this repository run

@@ -2,6 +2,15 @@
 # Run in the foreground. Inhibit sleep only for the lifetime of the command.
 set -euo pipefail
 
+if [[ ${1:-} == --study ]]; then
+    shift
+    cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
+    umask 077
+    mkdir -p results
+    python3 scripts/study.py "$@" 2>&1 | tee -a results/study.log
+    exit 0
+fi
+
 module=
 case ${1:-} in
     --profiles)  module=paper.matching; log=profiles-overnight ;;
