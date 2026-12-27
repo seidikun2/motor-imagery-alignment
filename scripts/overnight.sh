@@ -2,12 +2,13 @@
 # Run in the foreground. Inhibit sleep only for the lifetime of the command.
 set -euo pipefail
 
-if [[ ${1:-} == --study ]]; then
+if [[ ${1:-} == --study || ${1:-} == --learning ]]; then
+    mode=${1#--}
     shift
     cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
     umask 077
     mkdir -p results
-    python3 scripts/study.py "$@" 2>&1 | tee -a results/study.log
+    python3 scripts/study.py "--$mode" "$@" 2>&1 | tee -a "results/$mode.log"
     exit 0
 fi
 
@@ -55,6 +56,7 @@ if [[ ${1:-} == --s3-s5 || ${1:-} == --mechanisms || ${1:-} == --transfer ]]; th
 fi
 if [[ $# != 1 || ! -d "$1" ]]; then
     echo 'Usage: bash scripts/overnight.sh [--s3-s5|--mechanisms|--transfer] "/path/to/dados_stieger"' >&2
+    echo '   or: bash scripts/overnight.sh --learning [--help]' >&2
     echo '   or: bash scripts/overnight.sh --extensive /path/to/dados_stieger [--help]' >&2
     echo '   or: bash scripts/overnight.sh --mi12 [--help]' >&2
     echo '   or: bash scripts/overnight.sh --mi12-within [--help]' >&2

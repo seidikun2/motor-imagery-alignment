@@ -2,6 +2,18 @@
 
 Does a stable EEG contrast help us decode left and right imagery on a later day? The hand cohorts and the MI-12 leg protocol have distinct sensors, timing and controls. Analyze them separately.
 
+## MI-12 validation and longitudinal analysis
+
+Mount the original data drive. Keep **results/study.parts** and **results/extensive.parts** here, and the sibling **motor-imagery-foundation-models** checkout with **results/MI-12-round4** and **results/wap-index**. Keep the local muscle-use review with its matching cache when available. Use the same data and model options as the comparison below.
+
+```bash
+bash scripts/overnight.sh --learning
+```
+
+Open **results/learning.zip**. Read **Study.pdf**, then **coverage**, **checks** and **validation** in **Results.xlsx** before interpreting the estimates. The [methods](src/mi_alignment/comparison/learning/Methods.md) specify the event checks, fixed-direction simulation, matched calibration budgets and decoder selection rules. Training, feedback and each available public cohort are separate. Native scaling and event checks cannot verify physical gain or the first visible feedback frame.
+
+The command reuses compatible study visits and model scores. It leaves **study.zip** intact. Rerun to resume. With no usable visits, inspect **learning-diagnostic.zip**. Keep the report, **learning.log** and **learning.parts** private. Individual trajectories and audit rows stay outside the report.
+
 ## Cross-dataset analysis
 
 Run the [chronological comparison](src/mi_alignment/comparison/Methods.md) from this repository.
