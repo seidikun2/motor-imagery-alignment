@@ -20,56 +20,15 @@ from threadpoolctl import threadpool_limits
 from window_data import add_arguments, blocks
 
 from mi_alignment.comparison.features import balanced, covariance, tangent
+from mi_alignment.comparison.window_plan import (
+    CHOICES,
+    CONTRASTS,
+    CROPS,
+    OVERVIEW,
+    REFERENCE,
+    SEGMENTS,
+)
 from mi_alignment.replay_stats import estimate, holm
-
-# Relative to the available segment (ms). Same decision time for the last four.
-SEGMENTS = {
-    "early": (0, 1000),
-    "middle": (250, 1250),
-    "late": (500, 1500),
-    "half": (1000, 1500),
-    "short": (750, 1500),
-    "full": (0, 1500),
-}
-CROPS = ("early", "middle", "late")
-REFERENCE = "middle"
-CHOICES = (REFERENCE, "late", "crop_both", "power", "bank", "rbf", "lda")
-# Reserve all planned comparisons in Holm correction even if data are missing.
-CONTRASTS = {
-    "timing": [
-        ("early", "middle"),
-        ("late", "middle"),
-        ("half", "late"),
-        ("short", "late"),
-        ("full", "late"),
-        ("full", "early"),
-    ],
-    "feeding": [
-        ("crop_train", "middle"),
-        ("crop_test", "late"),
-        ("crop_both", "late"),
-        ("crop_both", "crop_test"),
-        ("crop_both", "full"),
-        ("concatenate", "late"),
-    ],
-    "representation": [
-        (s, REFERENCE) for s in ("power", "diagonal", "bank", "beta", "rbf", "lda")
-    ],
-    "calibration": [
-        ("eight", "six"),
-        ("twelve", "six"),
-        ("middle", "six"),
-        ("middle", "eight"),
-    ],
-    "selection": [("past_choice", REFERENCE), ("past_choice", "late")],
-    "transfer": [
-        ("previous", "middle"),
-        ("centered", "previous"),
-        ("pooled", "middle"),
-        ("centered", "middle"),
-    ],
-    "control": [("high", "chance"), ("middle", "chance"), ("middle", "high")],
-}
 
 
 def windows(b):
@@ -500,17 +459,8 @@ def report(scores, signals, audit):
                 tests.append(dict(**base, endpoint=endpoint, **effect))
         repeated.extend(holm(tests, "within_person"))
     effects = pd.DataFrame(paired)
-    pairs = [
-        ("eight", "six"),
-        ("full", "late"),
-        ("crop_both", "late"),
-        ("bank", "middle"),
-        ("centered", "previous"),
-        ("pooled", "middle"),
-        ("past_choice", "middle"),
-    ]
     selected = [
-        (a, b) in pairs
+        (a, b) in OVERVIEW
         for a, b in zip(effects.contrast, effects.reference, strict=True)
     ]
     focus = effects.loc[

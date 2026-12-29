@@ -358,6 +358,7 @@ def _private_block(site, job, counts):
     keep = ~data["repair"]
     counts[site, "repaired_excluded_trials"] += int((~keep).sum())
     if not keep.any():
+        counts[site, "no_unrepaired_trials_blocks"] += 1
         return None
     views = fixation = None
     available = len(paths) > len(mi12.WINDOWS)

@@ -15,6 +15,7 @@ from tempfile import TemporaryDirectory
 from zipfile import ZIP_DEFLATED, ZipFile
 
 import pandas as pd
+import window_evidence as windows
 from measurements import DETAIL, DIAGNOSTIC
 from openpyxl import load_workbook
 from questions import REVIEW, analysis_id, review
@@ -28,6 +29,8 @@ def registry(names):
     if "Visits detail" not in names:
         return SOURCES
     optional = DIAGNOSTIC if "Diagnostic PCA" in names else {}
+    if "W Comparisons" in names:
+        optional = {**optional, **windows.WINDOWS}
     return {**REVIEW, **DETAIL, **optional, **SOURCES}
 
 
@@ -68,6 +71,7 @@ def provenance():
             if p.suffix in {".py", ".md", ".csv"}
         },
         "uv_lock": sha(PROJECT / "uv.lock"),
+        "window_plan": sha(PROJECT / "src/mi_alignment/comparison/window_plan.py"),
     }
 
 
@@ -103,6 +107,31 @@ def compare_legacy(tables, folder):
     return rows
 
 
+def serialize(name, frame, register):
+    level, source, note = register[name]
+    return {
+        "evidence": level,
+        "source": source,
+        "definition": note,
+        "rows": json.loads(
+            frame.to_json(orient="records", double_precision=15, force_ascii=False)
+        ),
+    }
+
+
+def attach_windows(doc, path):
+    if doc["schema"] != CURRENT or windows.FILE in doc["inputs"]:
+        raise ValueError("Use a version 2 snapshot without window results")
+    additions, digest = windows.read_windows(path)
+    doc["parent_analysis_id"] = doc["analysis_id"]
+    doc["inputs"][windows.FILE] = digest
+    doc["windows_audit"] = provenance()
+    additions.update(review({**frames(doc), **additions}))
+    for name, df in additions.items():
+        doc["tables"][name] = serialize(name, df, {**windows.WINDOWS, **REVIEW})
+    doc["analysis_id"] = analysis_id(doc)
+
+
 def payload(tables, records, legacy):
     register = registry(tables)
     expanded = register is not SOURCES
@@ -117,7 +146,7 @@ def payload(tables, records, legacy):
         "legacy_checks": legacy,
         "tables": {},
     }
-    for name, (level, source, note) in register.items():
+    for name in register:
         df = tables[name]
         if {
             "person",
@@ -136,14 +165,7 @@ def payload(tables, records, legacy):
             "person_id",
         } & {str(c).casefold() for c in df.columns}:
             raise ValueError(f"Identifying columns in {name}")
-        doc["tables"][name] = {
-            "evidence": level,
-            "source": source,
-            "definition": note,
-            "rows": json.loads(
-                df.to_json(orient="records", double_precision=15, force_ascii=False)
-            ),
-        }
+        doc["tables"][name] = serialize(name, df, register)
     if expanded:
         doc["analysis_id"] = analysis_id(doc)
     return doc
@@ -191,6 +213,14 @@ def read_snapshot(file):
         ) != analysis_id(doc):
             raise ValueError("Changed analysis data or review rules")
         data = frames(doc)
+        if ("W Comparisons" in data) != (windows.FILE in doc["inputs"]):
+            raise ValueError("Inconsistent window input")
+        if "W Comparisons" in data:
+            for name in windows.NOTES:
+                windows.check_schema(
+                    name, data["W " + name].drop(columns="p_workbook", errors="ignore")
+                )
+            windows.check_values(data)
         for name, expected in review(data).items():
             pd.testing.assert_frame_equal(
                 expected, data[name], check_dtype=False, atol=1e-12, rtol=0
@@ -206,6 +236,8 @@ def compare(snapshot, current):
     expected = REQUIRED + (
         ("variance.csv",) if "Diagnostic PCA" in snapshot["tables"] else ()
     )
+    if windows.FILE in snapshot["inputs"]:
+        expected += (windows.FILE,)
     for name in expected:
         if current["inputs"][name]["sha256"] != snapshot["inputs"][name]["sha256"]:
             raise ValueError(f"Source changed: {name}")
@@ -287,7 +319,7 @@ def excel(doc, tables, path):
                 )
                 fmt = (
                     prob
-                    if c in ("p", "p_holm", "p_wide")
+                    if c in ("p", "p_holm", "p_wide", "p_workbook")
                     else val
                     if pd.api.types.is_float_dtype(df[c])
                     else None
@@ -464,12 +496,17 @@ def main():
         type=Path,
         help="Optional training spectrum exported by variance.py",
     )
+    parser.add_argument(
+        "--windows",
+        type=Path,
+        help="Attach a complete six-task windows workbook to the study",
+    )
     args = parser.parse_args()
     if not __debug__:
         parser.error("Run without -O to enable the historical source checks.")
     saved = read_snapshot(args.snapshot) if args.snapshot else None
     if args.check or args.blind:
-        if not saved or args.inputs or args.spectrum or args.legacy:
+        if not saved or args.inputs or args.spectrum or args.legacy or args.windows:
             parser.error(
                 "--check and --blind require --snapshot without analysis inputs"
             )
@@ -499,6 +536,12 @@ def main():
         doc = payload(t, sources, legacy)
         mode = "recomputed from exports"
         if saved:
+            if windows.FILE in saved["inputs"]:
+                if not args.windows:
+                    parser.error(
+                        "Include the original --windows workbook for comparison"
+                    )
+                attach_windows(doc, args.windows)
             compare(saved, doc)
             mode = "recomputed and compared with snapshot"
     if args.spectrum and "Diagnostic PCA" not in doc["tables"]:
@@ -514,6 +557,9 @@ def main():
         parser.error(
             "Use the original snapshot without local diagnostics to add a new spectrum"
         )
+    if args.windows and not (saved and args.inputs and windows.FILE in saved["inputs"]):
+        attach_windows(doc, args.windows)
+        mode += " with audited aggregate windows"
     print(mode, len(doc["tables"]), "tables", doc.get("analysis_id", ""), flush=True)
     publish(doc, args.output, mode, pdf=not args.no_pdf)
 

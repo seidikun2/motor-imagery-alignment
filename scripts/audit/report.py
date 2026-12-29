@@ -9,7 +9,7 @@ from matplotlib.backends.backend_pdf import PdfPages
 from matplotlib.colors import LinearSegmentedColormap
 from matplotlib.figure import Figure
 from matplotlib.patches import Rectangle
-from questions import HAND, KEYS, LEG, TASKS, VERSION
+from questions import HAND, KEYS, LEG, TASKS, rule_version
 
 W, H = 612, 842
 L, R = 34, 578
@@ -28,6 +28,7 @@ class Pages:
         self.id = doc["analysis_id"][:12]
         self.out, self.lang, self.pdf = out, lang, pdf
         self.page = 0
+        self.supplement = None
 
     def tr(self, en, pt):
         return pt if self.lang == "PT" else en
@@ -145,9 +146,13 @@ class Pages:
             7.6,
             sub,
         )
-        self.text(R, 827, f"{VERSION}   /   {self.id}", 7.6, sub, False, "right")
+        self.text(
+            R, 827, f"{rule_version(self.t)}   /   {self.id}", 7.6, sub, False, "right"
+        )
         self.fig.savefig(self.out / "figures" / f"{self.page:02d}-{self.lang}.svg")
         self.pdf.savefig(self.fig)
+        if self.supplement is not None:
+            self.supplement.savefig(self.fig)
         self.fig.clear()
 
     def table(self, y, xs, headers, rows, step=21, size=9.1):
@@ -170,9 +175,14 @@ class Pages:
                     "right" if i else "left",
                 )
 
-    def forest(self, y, items, lim, step=23):
+    def forest(self, y, items, lim, step=23, unit="Δ pp"):
         """Pointwise intervals and family-adjusted probabilities in separate columns."""
         t = self.tr
+        low, high = zip(*[(r.lo, r.hi) for _, r in items], strict=True)
+        lim = (
+            min(lim[0], np.floor(np.nanmin(low))),
+            max(lim[1], np.ceil(np.nanmax(high))),
+        )
         a = self.ax(220, y + step * 0.5, 137, len(items) * step, grid_axis=None)
         a.set(
             xlim=lim,
@@ -187,7 +197,7 @@ class Pages:
             a.plot([r.lo, r.hi], [j, j], color=c, lw=1.5)
             a.plot(r.estimate, j, "o", ms=5, color=c, mec="white", mew=0.5)
         for i, words in enumerate(
-            [[t("Comparison", "Comparação"), "Δ pp", t("95% CI", "IC 95%"), "p Holm"]]
+            [[t("Comparison", "Comparação"), unit, t("95% CI", "IC 95%"), "p Holm"]]
             + [
                 [
                     h,
@@ -1606,3 +1616,9 @@ def render(tables, doc, folder):
                 r.profiles()
                 r.protocol()
                 r.methods()
+                if "W Comparisons" in tables:
+                    from window_report import window_pages
+
+                    with PdfPages(folder / f"Windows-{lang}.pdf") as supplement:
+                        r.supplement = supplement
+                        window_pages(r)

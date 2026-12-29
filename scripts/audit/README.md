@@ -44,6 +44,23 @@ uv run --locked python scripts/audit --snapshot "$HOME/Downloads/MI-evidence.zip
 
 Both commands check the manifest and version 2 evidence, regenerate the decision rows, and compare the workbook values with JSON via openpyxl. The second writes a new private reviewer file with measured data, source metadata, question wording and comparison filters. It omits the answers, directional labels and report narrative. For an evidence-only build, use **--no-pdf**. A reviewer should derive answers before opening the report and retain any disagreement about interpretation. Matching prose is unnecessary.
 
+### Window workbook
+
+Add the [window experiment](../windows/README.md) to a version 2 package without a previous window export. Replace the sample path with the private XLSX. The source package remains intact.
+
+```bash
+uv run --locked python scripts/audit --snapshot "$HOME/Downloads/MI9-evidence.zip" --windows results/windows-YYYYMMDD-HHMMSS.xlsx
+```
+
+The **MI9-2** review requires the complete six-task export, native MI-12 windows, the recorded muscle-use sensitivity subset and the fixation comparison. Retain partial runs separately. Use the same **--windows** file for a reconstruction with **--inputs**. Rendering or checking the new package needs only its ZIP. No trial data are fitted here.
+
+- Read **Windows-PT.pdf** or **Windows-EN.pdf** for the four new pages, also included at the end of each study report. The original nine focus comparisons remain unchanged. Filter **Evidence links** on sources starting with **W** to locate all window tests. Unavailable tests have no estimate. Block counts appear in the visits column when reported.
+- **Q3** covers central task power relative to fixation. **Q4** distinguishes between-person correlations from changes within a person. **Q5** covers transfer from the previous eligible block. **Q8** covers timing, calibration, controls and phase discrimination. **Q9** covers training views, features, classifiers and selection. There is no new estimate of intrinsic dimension, independent leg replication, transfer across people or selection of skilled donors.
+- **W Comparisons** gives within-person differences. Match counts and both methods before interpreting a change. **W Performance** gives model-specific means. **W Associations** and **W Longitudinal** use two outcomes. The field `bacc` denotes middle-window accuracy. The field `increment` denotes the difference between training and testing on three views and using only the late view. **W Fixation vs imagery** compares two phases on eligible pairs. That test cannot establish voluntary activation.
+- Checks cover schema, planned contrasts, row uniqueness, counts, BACC identities, equal-coverage means, phase contrasts and the original family-wise Holm adjustments. **p_workbook** is a separate, retrospective sensitivity calculation. It applies Holm once to all planned slots in the four test tables, preserving unavailable tests and excluding repeated overview rows. The direction field and figures use the original **p_holm**. No adjustment covers the history of the entire project.
+- **W Audit** reports original counts. For native MI-12, subtract blocks with a native source, invalid records, explicit native read errors and blocks without unrepaired trials from the roster. A residual indicates an unspecified reason. Duplicates are removed later. Never impute an exclusion reason from this residual.
+- **Inputs** records the source digest as `windows.xlsx` irrespective of file name. **parent_analysis_id** identifies the preceding snapshot. **windows_audit** describes the import code. **run** retains the original study build. A workbook digest cannot identify the code, source files or roster of the EEG run. The workbook omits individual differences and predictions. Original intervals, raw p values, matching and signal quality require those private sources.
+
 ### Chart definitions
 
 - **PCA.** For each hand visit in extensive, divide cumulative eigenvalues by total training variance in numerical component order. Check the participation ratio. Average across visits within a person before averaging across people. The shaded region is the interquartile range of personal curves. The crossing of the group curve differs from the median individual number of components. Source-session PCA and standardized full-montage tangents have different scaling, sessions and dimension. The latter has only recorded checkpoints. The three axes possible for four class means are a separate cross-validation analysis.
@@ -120,7 +137,7 @@ Use a clean checkout, preserve the original caches privately and check **uv.lock
 
 ## Next review
 
-The [window experiment](../windows/README.md) has a separate analysis plan. Confirm event timing, physical scale and muscle or eye artifacts before interpreting effects. Read the eligibility audit, match decision times and test trials, and retain all comparisons including null effects. Keep all crops from one trial in the same split. Record the participant count, uncertainty, both class recalls and calibration cost before choosing a protocol. Verify any chosen pipeline on unseen sessions. An asynchronous switch requires comparable visual conditions, continuous idle data, false activations per minute and detection delay.
+For the [window experiment](../windows/README.md), timing and calibration contrasts are separate. A test of their interaction would be a new analysis. Confirm event timing, physical scale and muscle or eye artifacts before interpreting effects. Read the eligibility audit, match decision times and test trials, and retain all comparisons including null effects. Keep all crops from one trial in the same split. Record the participant count, uncertainty, both class recalls and calibration cost before choosing a protocol. Verify any chosen pipeline on unseen sessions. An asynchronous switch requires comparable visual conditions, continuous idle data, false activations per minute and detection delay.
 
 When new evidence arrives, append a register entry, preserve the old snapshot and extend the registry and tests. Distinguish new questions from prespecified comparisons. For an independent review, trace each claim back to its table, eligibility rules and source digest. Record missing checks before recommending another analysis.
 

@@ -25,4 +25,4 @@ stage,question,archive,code_reference,unit,evidence,decision_or_limit
 24,Do changes persist and predict later performance?,learning.zip,bf7aede,participant and task,Coverage and Retention and Models,Keep repeated task observations together
 25,Does recalibration prevent constant decisions?,mi12-calibration.xlsx,scripts/audit/calibration.py,participant and task,Bar models and Bar calibration,Changes in threshold and ranking are distinct
 26,Do the trial scores reproduce the reported results?,mi12-calibration.private.zip,scripts/audit/calibration_audit.py,trial within block,Bar calibration and Order and physiology,Private scores required for recalculation
-27,How do duration and calibration interact?,windows-*.xlsx,scripts/windows,participant and block,awaiting human results,Record eligible counts and controls before ranking
+27,How do duration and calibration interact?,windows-*.xlsx,scripts/windows,participant and block,W Comparisons and W Fixation vs imagery,Separate timing and calibration contrasts only. Interaction untested

@@ -12,7 +12,7 @@ uv run --locked python scripts/audit --snapshot "$HOME/Downloads/MI-evidence.zip
 
 The [nine-question review](scripts/audit/README.md#nine-question-evidence) connects each estimate to a source row. The [research workflow](AGENTS.md) links to one reusable independent-review prompt. To validate a version 2 workbook and prepare reviewer input without the report conclusions, add `--blind results/review.json` to the command above. Older bundles still reproduce their original report.
 
-The guide explains how to recalculate from the original exports and compare results. The [window and calibration experiment](scripts/windows/README.md) has its own protocol and tests. Its human outcomes are outside this evidence snapshot.
+The guide explains how to recalculate from the original exports and compare results. The [window and calibration experiment](scripts/windows/README.md) has its own protocol and tests. An optional [window workbook](scripts/audit/README.md#window-workbook) adds the aggregate checks and four illustrated pages to the private review.
 
 ## MI-12 validation and longitudinal analysis
 

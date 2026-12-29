@@ -54,6 +54,17 @@ def _job(
 
 
 class WindowTests(unittest.TestCase):
+    def test_fully_repaired_recording_has_explicit_exclusion(self):
+        job, _ = _job()
+        data = job[-1]()
+        data["repair"][:] = True
+        counts = Counter()
+        site = w.PRIVATE[0]
+        with patch.object(w.mi12, "session", return_value=data):
+            self.assertIsNone(w._private_block(site, job, counts))
+        self.assertEqual(counts[site, "no_unrepaired_trials_blocks"], 1)
+        self.assertEqual(counts[site, "repaired_excluded_trials"], len(data["y"]))
+
     def test_round4_exact_overlap_and_original_position(self):
         job, expected = _job()
         v = w._private_block(w.PRIVATE[0], job, Counter())

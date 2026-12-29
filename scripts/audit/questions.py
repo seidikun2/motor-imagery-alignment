@@ -5,8 +5,15 @@ import json
 
 import pandas as pd
 from tables import SITES
+from window_evidence import TESTS
 
 VERSION = "MI9-1"
+
+
+def rule_version(tables):
+    return "MI9-2" if "W Comparisons" in tables else VERSION
+
+
 HAND = ["Stieger", "OpenBMI", "BCI IV 2a", "Zhou"]
 LEG = ["MI-12 training", "MI-12 bar"]
 TASKS = [*HAND, "Farabbi", *LEG]
@@ -96,12 +103,12 @@ def decision(estimate, p):
 def links(tables):
     out = []
 
-    def add(q, measure, site, source, unit, *, stat="estimate", **match):
-        df = tables[source]
+    def add(q, measure, site, sheet, unit, *, stat="estimate", **match):
+        df = tables[sheet]
         for col, value in match.items():
             df = df[df[col].eq(value)]
         if len(df) != 1:
-            raise ValueError(f"Ambiguous evidence for {source} {match}, got {len(df)}")
+            raise ValueError(f"Ambiguous evidence for {sheet} {match}, got {len(df)}")
         r = df.iloc[0]
         x = r[stat]
         p = r.get("p_holm")
@@ -118,7 +125,7 @@ def links(tables):
                 "direction": decision(x, p),
                 "n": r.get("n", r.get("people")),
                 "visits": r.get("visits"),
-                "source": source,
+                "source": sheet,
                 "excel_row": int(df.index[0]) + 2,
                 "field": stat,
                 "filters": json.dumps(match, sort_keys=True, ensure_ascii=False),
@@ -389,6 +396,49 @@ def links(tables):
             contrast=model,
             reference="power",
         )
+    if "W Comparisons" in tables:
+        # Keep the original question anchors and index every planned window test.
+        questions = {
+            "transfer": 5,
+            "timing": 8,
+            "calibration": 8,
+            "control": 8,
+            "feeding": 9,
+            "selection": 9,
+            "representation": 9,
+            "first_eligible_block": 4,
+            "within_person": 4,
+            "phase": 8,
+        }
+        for source in TESTS:
+            frame = tables[source]
+            fields = [
+                "dataset",
+                "source",
+                "sample",
+                "family",
+                "endpoint",
+                "contrast",
+                "reference",
+            ]
+            for record in frame.to_dict("records"):
+                match = {k: record[k] for k in fields if k in record}
+                q = questions[record["family"]]
+                if record["family"] == "phase" and record["unit"] == "dB":
+                    q = 3
+                name = [match[k] for k in fields[2:] if k in match]
+                add(
+                    q,
+                    "Windows / " + " / ".join(name),
+                    record["dataset"],
+                    source,
+                    record["unit"],
+                    **match,
+                )
+                out[-1]["visits"] = record.get("blocks")
+                if pd.isna(record["estimate"]):
+                    out[-1]["direction"] = "unavailable"
+
     data = pd.DataFrame(out).sort_values("question", kind="stable", ignore_index=True)
     if data.duplicated(["question", "measure", "dataset"]).any():
         raise ValueError("Duplicate evidence key")
@@ -415,7 +465,7 @@ def review(tables):
                 "result": results,
                 "interpretation_limit": limit,
                 "next_test": next_step,
-                "rule_version": VERSION,
+                "rule_version": rule_version(tables),
             }
         )
     return {"Questions": pd.DataFrame(rows), "Evidence links": values}
@@ -430,7 +480,7 @@ def analysis_id(doc):
         if v.get("use") == "calculation"
     }
     content = json.dumps(
-        [VERSION, hashes, values],
+        [rule_version(values), hashes, values],
         sort_keys=True,
         allow_nan=False,
         separators=(",", ":"),

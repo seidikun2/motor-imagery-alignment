@@ -28,10 +28,10 @@ Run the synthetic suite from the repository root. It uses temporary files and ge
 uv run --locked python -m unittest discover -s scripts/windows -v
 ```
 
-The six Python files in this directory match the original `MI-windows.zip` (SHA-256 `13f6b794c982be3efc70e7c68bf33a27b68b95a274131c8b837ada2cc7bcf45d`). This README adapts the archive's protocol for use in the repository. The original package passed synthetic tests against project revision `bf7aede`.
+Revision `1e05e2a` archived the six Python files from the original `MI-windows.zip` (SHA-256 `13f6b794c982be3efc70e7c68bf33a27b68b95a274131c8b837ada2cc7bcf45d`). This README adapts the archive's protocol for use in the repository. The original package passed synthetic tests against project revision `bf7aede`. The current reader also counts blocks with no unrepaired trials as `no_unrepaired_trials_blocks`. Earlier exports cannot identify this reason from the unaccounted total alone.
 
 - [window_data.py](window_data.py) reads the original trial order and screens the available signal sources. [test_window_data.py](test_window_data.py) checks the splits, event timing, overlap and exclusions.
-- [windows.py](windows.py) defines the comparisons, preprocessing, scoring and workbook. It imports [feature extraction](../../src/mi_alignment/comparison/features.py) and [participant-level inference](../../src/mi_alignment/replay_stats.py) from this project.
+- [windows.py](windows.py) uses the [shared comparison plan](../../src/mi_alignment/comparison/window_plan.py) for preprocessing, scoring and workbook output. It imports [feature extraction](../../src/mi_alignment/comparison/features.py) and [participant-level inference](../../src/mi_alignment/replay_stats.py) from this project.
 - [test_windows.py](test_windows.py) checks calibration, isolation of test labels, transfer, inference and workbook output. [synthetic_round4.py](synthetic_round4.py) creates artificial Round 4 files for these tests.
 
 ## Data
@@ -79,3 +79,10 @@ Physiology summarizes early features. Mu and beta are log power differences by c
 Fixation vs imagery appears only when original MI-12 recordings include verified attention marker 786 and task marker 781. The comparison uses fixation −1.1 to −0.1 s relative to the cue and imagery +0.25 to +1.25 s relative to 781. Both periods stay together on either side of the chronological split. Require six early and four late intact pairs. Report BACC against 50% and central mu and beta power changes in dB at FCz, Cz and CPz on test pairs. The classifier distinguishes trial phases. A real switch requires continuous no-command observations with equivalent stimulation and false activations per minute.
 
 All tests are exploratory. Use two-sided participant sign flips, exact when feasible or 49,999 draws, and 10,000 percentile bootstrap draws. Rank tests permute participant ranks. Seed 731125. Holm controls the comparisons in each defined family, dataset, sample and source. Missing comparisons retain their slots. No inference below three participants. Confidence intervals are pointwise. Check each estimate, interval, corrected p, coverage, both recalls and counts gaining or losing at least ten points. The existing dates informed the design, so confirmation requires new observations.
+
+
+## Reporting limits
+
+The timing comparisons use the largest balanced set in each block. The six, eight and twelve training trials are compared only for the middle window. This design does not estimate a duration by calibration interaction. Thresholds for quality screening use the early half. The shared eligibility mask also checks later samples within each test trial, even for an early prediction. Calibration trial counts exclude discarded attempts. Live timing and total training effort require separate measurements.
+
+For the private six-task review, follow the [window audit](../audit/README.md#window-workbook). Keep the original workbook and the code revision used to generate it. This export cannot recover trial identities, subject-level differences or the version of the recording roster.
