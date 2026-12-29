@@ -2,6 +2,16 @@
 
 Does a stable EEG contrast help us decode left and right imagery on a later day? The hand cohorts and the MI-12 leg protocol have distinct sensors, timing and controls. Analyze them separately.
 
+## Native MI-12 validation and public transfer
+
+Mount the recording drive and keep the companion **motor-imagery-foundation-models** checkout beside this repository. Leave the existing Round 4, WAP index and study caches in place.
+
+```bash
+python3 scripts/study.py --validation
+```
+
+Open the new **results/validation-*.zip**. Check **coverage**, **status**, **quality** and **issues** in **Results.xlsx** before interpreting the reports. The [validation protocol](scripts/validation/README.md) defines signal checks, fixation and cue controls, donor profiles, frozen CBraMod and private prediction records. Repeating the command resumes compatible recordings. Keep all results and **.parts** directories private.
+
 ## Study record and reproducibility
 
 Start with the [study register](scripts/audit/studies.csv) and [audit guide](scripts/audit/README.md). The register links questions, protocols, evidence and limitations. Results stay in the private **results/** directory. From a private evidence bundle, verify file checksums and regenerate both reports and the indexed workbook.

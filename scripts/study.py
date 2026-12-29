@@ -18,8 +18,13 @@ def main():
     # Keep the optional stack independent of both local project environments.
     runtime = ["uv", "run", "--locked", "--python", "3.12"]
     args = sys.argv[1:]
-    mode = args.pop(0) if args and args[0] in ("--study", "--learning") else "--study"
+    mode = (
+        args.pop(0)
+        if args and args[0] in ("--study", "--learning", "--validation")
+        else "--study"
+    )
     module = "mi_alignment.comparison" + (".learning" if mode == "--learning" else "")
+    target = ["scripts/validation"] if mode == "--validation" else ["-m", module]
     opts = []
     requested = args[args.index("--models") + 1 :] if "--models" in args else None
     if not {"--help", "-h"}.intersection(args) and (
@@ -71,8 +76,7 @@ def main():
         *opts,
         "python",
         "-u",
-        "-m",
-        module,
+        *target,
     ]
     raise SystemExit(subprocess.call([*command, *args]))
 

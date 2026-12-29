@@ -90,6 +90,71 @@ PLAN = [
 ]
 
 
+def validation_questions():
+    """Prospective selectors for validation-v1. The earlier MI9 record stays frozen."""
+    selection = [
+        (
+            "performance",
+            "public / split_cosine by model",
+            "The held-out contrast is descriptive and uses test labels.",
+        ),
+        (
+            "effects",
+            "pretraining and donors by dataset",
+            "Keep tasks separate. Repeated participants do not constitute independent replication.",
+        ),
+        (
+            "effects",
+            "phase / power and physiology by channel",
+            "Power changes also reflect attention, sensory inputs and artifacts.",
+        ),
+        (
+            "associations",
+            "first_block and within_person",
+            "Prediction within a block differs from prediction of future visits.",
+        ),
+        (
+            "effects",
+            "phase / transfer / motor vs previous",
+            "The previous decoder is frozen. This tests recalibration, without spatial alignment.",
+        ),
+        (
+            "effects",
+            "public / donors / high vs oas",
+            "A projection learned from donors still needs six labelled recipient trials.",
+        ),
+        (
+            "effects",
+            "public / donors / high vs unselected",
+            "Shared donors give descriptive estimates. Profiles cannot certify expertise.",
+        ),
+        (
+            "effects",
+            "phase / timing and controls",
+            "Cue-locked decisions cannot establish intentional activation or the idle false-alarm rate.",
+        ),
+        (
+            "effects",
+            "public / pretraining / cb vs cb_random and oas",
+            "Frozen representations and fixed training budgets cannot establish the value of fine-tuning.",
+        ),
+    ]
+    return pd.DataFrame(
+        [
+            {
+                "id": f"Q{i}",
+                "question": prior[0],
+                "table": table,
+                "measurement": measurement,
+                "limit": limit,
+            }
+            for i, (prior, (table, measurement, limit)) in enumerate(
+                zip(PLAN, selection, strict=True), 1
+            )
+        ]
+    )
+
+
 def decision(estimate, p):
     if pd.isna(estimate) or pd.isna(p):
         return "descriptive"

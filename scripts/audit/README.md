@@ -2,6 +2,10 @@
 
 This is the entry point for an independent review. The study asks whether a reproducible EEG difference between imagined movements relates to physiology, predicts performance and supports better control. The public code records the protocols, questions and checks. See also the [research workflow](../../AGENTS.md) and [independent-review prompt](../../.agents/skills/mi-review/SKILL.md). Keep the evidence files and all MI-12 results private.
 
+## Native signal follow-up
+
+Stage 28 has a [separate protocol](../validation/README.md) and a timestamped validation archive. Its **questions** worksheet uses the same nine questions with new measurements and limits. Read **tables.json** using the **analysis_id** in **manifest.json**. Keep the matching private prediction ledger on the local machine. The MI9 snapshot command below applies only to the earlier evidence bundles.
+
 ## Inspect a released analysis
 
 1. Read [studies.csv](studies.csv) for the chronological record. Git references locate the corresponding method. Only hashes present in the evidence files establish which export was used. Inventory entries document earlier work without adding its sample size again.
