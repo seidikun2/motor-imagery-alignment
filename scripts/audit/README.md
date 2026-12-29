@@ -1,0 +1,86 @@
+# Motor imagery study record
+
+This is the entry point for an independent review. The study asks whether a reproducible EEG difference between imagined movements relates to physiology, predicts performance and supports better control. The public code records the protocols, questions and checks. Keep the evidence files and all MI-12 results private.
+
+## Inspect a released analysis
+
+1. Read [studies.csv](studies.csv) for the chronological record. Git references locate the corresponding method. Only hashes present in the evidence files establish which export was used. Inventory entries document earlier work without adding its sample size again.
+2. From the repository root with [uv](https://docs.astral.sh/uv/), use the private bundle. Its original name and storage location can change.
+
+```bash
+uv run --locked python scripts/audit --snapshot "$HOME/Downloads/MI-evidence.zip"
+```
+
+The command verifies the ZIP entries against the internal SHA-256 manifest and renders the saved tables. Output goes to a new UTC-stamped folder under **results/evidence/**. Use **--output DIR** to change the parent folder. Keep the original bundle with its checksum in trusted storage. A checksum detects changes relative to a known copy. It does not authenticate who created it.
+
+3. Read **Study-PT.pdf** or **Study-EN.pdf**. Each footer names the worksheets for that page. The **figures/** directory holds editable SVG pages with live text. **Evidence.xlsx → Index** links to each table, source and interpretation. **Inputs** records expected, observed and missing files. **Previous reports** records the comparisons actually performed, when available.
+4. For automated review, read **evidence.json**. Each entry in **tables** gives an evidence level, source, definition and records. JSON null denotes missing data. **run** describes the calculation. **manifest.json** describes the renderer, versions and hashes of the generated files. Rendering preserves the original run record. Different PDF timestamps or font versions can change file bytes.
+5. Keep the package private even after removing codes. Small strata, ranks and sensitivity analyses can disclose individual outcomes. Do not commit the bundle, source exports, WAP code, raw EEG, identifiers or caches. The project ignores **results/**. Use a protected backup for recovery across machines.
+
+## Recalculate and compare
+
+Point **--inputs** at a private folder containing the files below, including nested directories. Use the original names. The calibration score ledger must remain local to the authorized reviewer. The analysis reads these exports without loading raw recordings.
+
+| Exports | Analysis |
+| --- | --- |
+| report.zip, overnight.zip, study-audit.zip | Cross-session decoding, instructed rest, cue controls and window timing |
+| practice-robustness.zip, templates-farabbi.zip | Personal, donor, centering and rotation comparisons |
+| extensive.zip, quality.zip | Physiology, stability, profiles and representation geometry |
+| mi12-relative.zip, mi12-within.zip | Transfer and chronological decoding of leg imagery |
+| mi12-calibration.xlsx, mi12-calibration.private.zip | Reconstruct performance from model scores and check trial counts |
+| study.zip, learning.zip | Decoder comparisons, screening, calibration budgets and longitudinal estimates |
+
+```bash
+uv run --locked python scripts/audit --inputs "$HOME/EEG/exports" --snapshot "$HOME/Downloads/MI-evidence.zip"
+```
+
+With both options the program selects the required exports by digest, recalculates the tables and compares all rows and columns with absolute tolerance 1e-8 and zero relative tolerance. It stops on missing or changed required inputs. Inventory-only files do not determine numerical equivalence. This mode takes longer than rendering. **--inputs** alone creates a fresh bundle and rejects conflicting copies with different digests. Use this mode only for the historical design. The report text and table definitions are specific to that study.
+
+Add **--legacy DIR** to compare the old **BCI-Review.xlsx** and **BCI-Synthesis.xlsx** in DIR. The numerical sheets overlap. The editorial Decisions sheet is excluded. Absence of **Previous reports** means the comparison was not run. The historical **transfer.zip** can be missing while the temporal estimates remain recoverable from **study-audit.zip**. This leaves a gap in source verification. The old paper command and the newer comparison both used **study.zip**. Keep their output directories separate. The required file here is the chronological comparison containing **coverage**, **accuracy** and **effects**.
+
+### Replaying calibration from the earlier cache
+
+[calibration.py](calibration.py) is the separate historical replay that created the calibration exports. With **results/mi12-relative.zip** and its matching private **mi12-relative.parts** cache, run `uv run --locked python scripts/audit/calibration.py` in a separate checkout or choose a new output via **--output**. Keep both original exports unchanged. Recreating a spreadsheet can change its file digest.
+
+A uses L2 logistic regression (C = 1) on ten examples per leg from the latest eligible earlier training day. B shifts the intercept using the mean of eight unlabelled current trials. C refits only the intercept with the class of each of those eight trials known. D refits all coefficients with the same 28 examples as C. C and D require both legs in the current prefix. Score the remaining trials only. A threshold shift cannot improve within-block ranking. This historical replay uses cached whole-recording screening, so the data selection was retrospective.
+
+## Evidence and methods
+
+| Level in Index | What was checked | Limit |
+| --- | --- | --- |
+| predictions | Class recalls or scores against decisions on saved trials | No new EEG processing |
+| scores | Statistics reconstructed from participant, block or session scores | Uncertainty is conditional on the fitted models |
+| export | Tables extracted, matched or reshaped from reports | Original fits and tests were not independently replayed |
+| check | A broader multiple-testing correction on recorded p values | Sensitivity analysis only |
+
+The table registry is in [tables.py](tables.py). [decoding.py](decoding.py) checks balanced accuracy, filters, rest, windows and budgets. [stability.py](stability.py) reconstructs time, strategy and physiology results. [reference_audit.py](reference_audit.py) compares initial profiles. [forecast.py](forecast.py) fits the prediction models. [calibration_audit.py](calibration_audit.py) checks the block and participant summaries from private trial scores. They run in temporary storage. [figures.py](figures.py) renders the reports from named rows. [The entry point](__main__.py) records the environment, checks old workbooks and builds the bundle. Use Python without optimization to preserve validation assertions.
+
+**Data and tasks.** The hand cohorts are Stieger, OpenBMI, BCI Competition IV 2a, Zhou and Farabbi. Availability varies by analysis. MI-12 training and bar feedback involve the same leg-imagery participants. Analyze tasks separately. Stieger instructed rest, the period before a cue and ongoing absence of commands are different conditions. Do not equate cursor hits, offline left/right classification and future score prediction. Zuo and IMU-MI_A require eligible recordings before making a separate-leg replication claim.
+
+**Representation.** The difference between class means defines a contrast in EEG feature space. Its cosine across independent samples tests directional consistency. A group reference excludes the person being evaluated. Binary means supply at most one contrast. This does not establish the intrinsic dimensionality of cortical activity. A group mean can gain precision by averaging noise. Check balanced trial counts, reliability and signal quality. An early profile combines performance and lateralized beta activity. Repeatability enters a separate recipient analysis. Neither criterion verifies motor behavior or rules out electromyographic activity.
+
+**Transfer.** Stieger visits through session 5 supported discovery. Later visits were subsequently analyzed. They are no longer an untouched test set. A session-5 model and adapted alternatives were evaluated on later eligible sessions. Assess each method against its own matched reference. Current-session examples, class labels, duration and target centering have different costs. A fixed trained direction, a shifted decision threshold and a rotated representation test distinct hypotheses. Never treat two analyses of the same participants as independent replication.
+
+**Physiology and prediction.** The hand analysis uses the difference in task-related power between sides. For legs the forecast uses central mu and beta suppression and repeatability. The forecasting models use standardized ridge regression with penalty 10. Each hand cohort is predicted from the other available cohorts. For legs each participant's next eligible block is forecast chronologically after eight earlier transitions. Compare mean absolute error against performance history. Correlation across participants does not establish within-person learning.
+
+**Statistical unit.** A paired difference compares methods on the same eligible observations. Average repeated observations within person before comparing people. Balanced accuracy (BACC) is the mean of the two class recalls. A change from 50% to 55% is 5 percentage points (pp). Ten pp is a practical reference for discussion, without a validated clinical threshold. Check the direction of every contrast. For example, the budget table stores previous minus current, while the report describes the benefit of current calibration. Ranks in Individual changes are specific to each measure. They cannot be linked across panels.
+
+**Uncertainty.** In decoding.py, 100,000 participant bootstrap samples give pointwise 95% intervals. Two-sided sign flips assume symmetric differences and enumerate all signs for up to 18 participants. Larger comparisons use 99,999 random draws and a plus-one correction. Holm adjustments apply separately to filter bank, time, rest, geometry and calibration families. The other scripts preserve their own recorded seeds, family definitions and tests. A pointwise interval can exclude zero while the adjusted test is inconclusive. The corrections do not cover the entire history of exploratory choices. Shared donors and repeated model selection limit generalization.
+
+## Reproducing EEG processing
+
+Use a clean checkout, preserve the original caches privately and check **uv.lock**. The study and learning exports can be reviewed against [alignment bf7aede](https://github.com/seidikun2/motor-imagery-alignment/tree/bf7aede) and [companion 42675ee](https://github.com/seidikun2/motor-imagery-foundation-models/tree/42675ee). These are reference revisions for the combined comparison. Earlier exports may require their own revisions. The original GDF files, channel map, physical calibration, feedback timestamps, model weights and private review flags cannot be recovered from this bundle.
+
+- [Task timing](../../docs/stieger.md), [comparison methods](../../src/mi_alignment/comparison/Methods.md), [learning protocol](../../src/mi_alignment/comparison/learning/Methods.md), [MI-12 readers and checks](../../src/mi_alignment/mi12/).
+- [Stieger et al.](https://doi.org/10.1038/s41597-021-00883-1), [Zhou protocol](https://doi.org/10.3389/fnhum.2021.701091), [BCI Competition IV 2a](https://www.bbci.de/competition/iv/desc_2a.pdf), [MOABB evaluation](https://moabb.neurotechx.com/docs/paper_results.html). Check task, split, metric and training size before comparing scores with a competition or benchmark.
+
+## Next review
+
+The [window experiment](../windows/README.md) has a separate analysis plan. Confirm event timing, physical scale and muscle or eye artifacts before interpreting effects. Read the eligibility audit, match decision times and test trials, and retain all comparisons including null effects. Keep all crops from one trial in the same split. Record the participant count, uncertainty, both class recalls and calibration cost before choosing a protocol. Verify any chosen pipeline on unseen sessions. An asynchronous switch requires comparable visual conditions, continuous idle data, false activations per minute and detection delay.
+
+When new evidence arrives, append a register entry, preserve the old snapshot and extend the registry and tests. Distinguish new questions from prespecified comparisons. For an independent review, trace each claim back to its table, eligibility rules and source digest. Record missing checks before recommending another analysis.
+
+```bash
+uv run --locked python -m unittest discover -s scripts/audit -v
+uv run --locked python -m unittest discover -s scripts/windows -v
+```

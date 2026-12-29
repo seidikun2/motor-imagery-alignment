@@ -1,0 +1,28 @@
+stage,question,archive,code_reference,unit,evidence,decision_or_limit
+01,Does processing work on generated data?,*-simulation.zip,tests,synthetic run,software check,Keep simulations separate from EEG findings
+02,Does a fixed decoder transfer across Stieger days?,full.zip,937636f,participant and day,historical,Use as baseline only
+03,How do early cursor performance and EEG differ?,profiles.zip,83e3e40,participant and visit,historical,Performance and physiology measure distinct outcomes
+04,How do features and classifiers affect the first transfers?,overnight.zip,cca4079,participant and transition,Rest and Rest gains,Separate instructed rest from fixation
+05,Are hand contrasts repeatable by session 5?,s3-s5.zip,a095405,participant and visit,historical,Shared observations with later studies
+06,Can early signals predict later benefit?,mechanisms.zip,d8b26ec,participant and visit,historical,Discovery through session 5
+07,Can a beta template transfer among people?,transfer.zip,b98c050,participant and task,Windows via study-audit,Verify original archive digest if recovered
+08,Does a decoder transfer across cohorts?,report.zip,cc10360,participant and transition,Transfer and BCI IV 2a,Hand protocols differ in calibration and task
+09,Does cue history affect the time comparison?,study-audit.zip,2fbee90,participant and time window,Windows and Sequence control,Use as a control and keep trial support explicit
+10,How do cue and feedback periods compare?,practice-validation.zip,36cb3f3,participant and visit,inventory,Task phase can change the interpretation
+11,Does changing the donor reference help?,practice-robustness.zip,8a29d1a,participant and strategy,Alignment and Profiles,Later sessions were used after discovery
+12,Do results extend to later visits?,longitudinal-partial.zip,3be68f0,participant and visit,inventory,Partial run overlaps the local run
+13,Do frozen directions generalize across visits?,longitudinal-local.zip,3be68f0,participant and visit,inventory,Do not sum multiple runs
+14,Do recipient and source profiles interact?,profiles-overnight.zip,106c579,participant and strategy,inventory,Exploratory strata
+15,Do the reference and feature space change alignment?,templates-farabbi.zip,ee6f99c,participant and method,Alignment and Profile interaction,Same trials within comparisons
+16,Are class contrasts stable and shared?,extensive.zip,c099190,participant and visit,Axes and Associations and Profiles,Repeated contrasts do not establish intrinsic dimension
+17,Does signal quality explain similarity?,quality.zip,435c289,participant and visit,Geometry and Signal quality,Check balanced trials and partial correlations
+18,Can MI-12 be read with physical amplitude screening?,mi12.zip,a5e1b41,recording,inventory,Retain exclusion audit before interpreting scores
+19,How does relative screening affect transfer?,mi12-relative.zip,9935b1b,participant and block,Alignment and Bar calibration,Whole block screening is retrospective
+20,Which blocks support paired comparisons?,mi12-matched.xlsx,external diagnostic,block,inventory,Use identical eligible blocks within contrasts
+21,Can leg identity be decoded in the same block?,mi12-within.zip,7c208d6,participant and block,Six vs eight and Errors,Not all budgets were fitted
+22,What did the companion signal review establish?,MI12-round4-review.zip,companion project,recording,inventory,Verify raw signal separately
+23,Which decoders work on matched suffix trials?,study.zip,04442c9,participant and task,Study contrasts and Calibration,Do not substitute a historical paper bundle with this name
+24,Do changes persist and predict later performance?,learning.zip,bf7aede,participant and task,Coverage and Retention and Models,Keep repeated task observations together
+25,Does recalibration prevent constant decisions?,mi12-calibration.xlsx,scripts/audit/calibration.py,participant and task,Bar models and Bar calibration,Changes in threshold and ranking are distinct
+26,Do the trial scores reproduce the reported results?,mi12-calibration.private.zip,scripts/audit/calibration_audit.py,trial within block,Bar calibration and Order and physiology,Private scores required for recalculation
+27,How do duration and calibration interact?,windows-*.xlsx,scripts/windows,participant and block,awaiting human results,Record eligible counts and controls before ranking

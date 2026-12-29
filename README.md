@@ -2,6 +2,16 @@
 
 Does a stable EEG contrast help us decode left and right imagery on a later day? The hand cohorts and the MI-12 leg protocol have distinct sensors, timing and controls. Analyze them separately.
 
+## Study record and reproducibility
+
+Start with the [study register](scripts/audit/studies.csv) and [audit guide](scripts/audit/README.md). The register links questions, protocols, evidence and limitations. Results stay in the private **results/** directory. From a private evidence bundle, verify file checksums and regenerate both reports and the indexed workbook.
+
+```bash
+uv run --locked python scripts/audit --snapshot "$HOME/Downloads/MI-evidence.zip"
+```
+
+The guide also explains how to recalculate from the original exports and compare results. The [window and calibration experiment](scripts/windows/README.md) has its own protocol and tests. Its human outcomes are outside this evidence snapshot.
+
 ## MI-12 validation and longitudinal analysis
 
 Mount the original data drive. Keep **results/study.parts** and **results/extensive.parts** here, and the sibling **motor-imagery-foundation-models** checkout with **results/MI-12-round4** and **results/wap-index**. Keep the local muscle-use review with its matching cache when available. Use the same data and model options as the comparison below.
