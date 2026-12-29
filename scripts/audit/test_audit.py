@@ -15,7 +15,9 @@ import numpy as np
 import pandas as pd
 from calibration import calibrate, evaluate
 from decoding import estimate
+from measurements import local_series, time_course
 from openpyxl import load_workbook
+from questions import analysis_id, decision
 from tables import HERE, HISTORY, REQUIRED, SOURCES, locate, sha
 
 api = runpy.run_path(str(HERE / "__main__.py"))
@@ -65,7 +67,7 @@ class AuditTests(unittest.TestCase):
 
     def test_aggregate_only(self):
         self.frames["Coverage"]["Subject_ID"] = "synthetic"
-        with self.assertRaisesRegex(ValueError, "Non-aggregate"):
+        with self.assertRaisesRegex(ValueError, "Identifying"):
             self.doc()
 
     def test_sensitive_to_source_and_numerical_changes(self):
@@ -120,6 +122,120 @@ class AuditTests(unittest.TestCase):
         self.assertEqual(result["p"], 2 / 16)
         self.assertEqual((result["lo"], result["hi"]), (1, 1))
         self.assertEqual(estimate([1, -1], test=True)["p"], 1)
+
+    def test_decisions_use_unrounded_adjusted_p(self):
+        self.assertEqual(decision(0.5, 0.0501), "uncertain")
+        self.assertEqual(decision(0.5, 0.05), "uncertain")
+        self.assertEqual(decision(0.01, 0.0499), "positive")
+        self.assertEqual(decision(-0.02, 0.01), "negative")
+        self.assertEqual(decision(1, None), "descriptive")
+        with self.assertRaises(ValueError):
+            decision(1, 1.01)
+
+    def test_reviewer_input_hides_answers(self):
+        doc = self.doc()
+        doc["tables"]["Questions"] = {
+            "rows": [
+                {
+                    "question": "Q1",
+                    "objective": "test",
+                    "focus": "contrast",
+                    "result": "hidden",
+                }
+            ]
+        }
+        doc["tables"]["Evidence links"] = {
+            "rows": [
+                {
+                    "question": "Q1",
+                    "measure": "metric",
+                    "dataset": "test",
+                    "unit": "rho",
+                    "source": "Coverage",
+                    "field": "value",
+                    "filters": "{}",
+                    "direction": "hidden",
+                }
+            ]
+        }
+        doc["analysis_id"] = analysis_id(doc)
+        packet = api["blind_input"](doc)
+        self.assertNotIn("hidden", json.dumps(packet))
+        self.assertEqual(set(packet["tables"]), set(SOURCES))
+        self.assertEqual(packet["analysis_id"], analysis_id(doc))
+
+    def test_identifiers_and_complete_windows(self):
+        values = pd.Series([20, 10, 20, None])
+        with self.assertRaises(ValueError):
+            local_series(values)
+        cols = ["session", "block", "hand", "start_ms"]
+        g = pd.MultiIndex.from_product(
+            [[3, 5], ["early", "late"], ["right", "left"], range(0, 1001, 200)],
+            names=cols,
+        ).to_frame(index=False)
+        g = g.assign(participant="synthetic", end_ms=g.start_ms + 1000, n=2)
+        for electrode in ("C3", "C4", "O1", "O2"):
+            for band in ("mu", "beta"):
+                g[f"{electrode}_{band}_db"] = -1.0
+        a = time_course(g)
+        self.assertNotIn("participant", a)
+        pd.testing.assert_frame_equal(a, time_course(g.sample(frac=1, random_state=42)))
+        for bad in [g.iloc[:-1], pd.concat([g, g.iloc[:1]])]:
+            with self.assertRaisesRegex(ValueError, "Unmatched"):
+                time_course(bad)
+
+    def test_version_identifies_results_independently_of_runtime(self):
+        doc = self.doc()
+        doc["inputs"][REQUIRED[0]]["use"] = "calculation"
+        first = analysis_id(doc)
+        doc["run"] = {}
+        self.assertEqual(first, analysis_id(doc))
+        doc["inputs"][REQUIRED[0]]["sha256"] = "1" * 64
+        self.assertNotEqual(first, analysis_id(doc))
+        doc["inputs"][REQUIRED[0]]["sha256"] = "a" * 64
+        doc["tables"]["Coverage"]["rows"][0]["value"] = 100
+        self.assertNotEqual(first, analysis_id(doc))
+
+    def test_check_workbook_agrees_with_json(self):
+        doc = self.doc()
+        doc["analysis_id"] = analysis_id(doc)
+        file = self.root / "Evidence.xlsx"
+        api["excel"](doc, self.frames, file)
+        package = self.root / "package.zip"
+        with ZipFile(package, "w") as z:
+            z.write(file, file.name)
+        api["check_workbook"](package, doc)
+        doc["tables"]["Coverage"]["rows"][0]["value"] = 7
+        with self.assertRaisesRegex(ValueError, "Workbook mismatch"):
+            api["check_workbook"](package, doc)
+
+    def test_reject_substituted_id_or_missing_workbook(self):
+        doc = self.doc()
+        doc["schema"] = api["CURRENT"]
+        for name in api["registry"]({"Visits detail"}):
+            doc["tables"].setdefault(name, {"rows": []})
+        doc["analysis_id"] = analysis_id(doc)
+        parts = {
+            "evidence.json": api["encode"](doc),
+            "README.md": b"guide",
+            "studies.csv": b"register",
+            "Evidence.xlsx": b"test",
+        }
+        for absent, error in [(False, "Changed analysis"), (True, "Missing study")]:
+            if absent:
+                del parts["Evidence.xlsx"]
+            manifest = {
+                "schema": api["CURRENT"],
+                "analysis_id": "wrong",
+                "files": {k: sha256(v).hexdigest() for k, v in parts.items()},
+            }
+            path = self.root / "package.zip"
+            with ZipFile(path, "w") as z:
+                z.writestr("manifest.json", json.dumps(manifest))
+                for k, v in parts.items():
+                    z.writestr(k, v)
+            with self.assertRaisesRegex(ValueError, error):
+                api["read_snapshot"](path)
 
 
 class CalibrationTests(unittest.TestCase):

@@ -458,4 +458,7 @@ def recalculate(root, expected=None):
                 check=True,
                 stdout=subprocess.DEVNULL,
             )
-        return collect(inputs, temp), records
+        from measurements import collect_details
+
+        base = collect(inputs, temp)
+        return {**base, **collect_details(inputs)}, records

@@ -1,21 +1,36 @@
-"""Assemble or check an aggregate study snapshot. All outputs stay private."""
+"""Assemble or check a private study snapshot. All outputs stay private."""
 
 import argparse
 import hashlib
 import json
+import math
 import os
 import platform
 import subprocess
 from datetime import UTC, datetime
 from importlib.metadata import version
+from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from zipfile import ZIP_DEFLATED, ZipFile
 
 import pandas as pd
+from measurements import DETAIL, DIAGNOSTIC
+from openpyxl import load_workbook
+from questions import REVIEW, analysis_id, review
 from tables import HERE, REQUIRED, SOURCES, recalculate, sha
 
 SCHEMA = "mi-evidence/1"
+CURRENT = "mi-evidence/2"
+
+
+def registry(names):
+    if "Visits detail" not in names:
+        return SOURCES
+    optional = DIAGNOSTIC if "Diagnostic PCA" in names else {}
+    return {**REVIEW, **DETAIL, **optional, **SOURCES}
+
+
 PROJECT = HERE.parents[1]
 
 
@@ -89,14 +104,20 @@ def compare_legacy(tables, folder):
 
 
 def payload(tables, records, legacy):
+    register = registry(tables)
+    expanded = register is not SOURCES
+    if expanded:
+        tables = {**tables, **review(tables)}
+    if set(tables) != set(register):
+        raise ValueError("Unregistered table or missing evidence")
     doc = {
-        "schema": SCHEMA,
+        "schema": CURRENT if expanded else SCHEMA,
         "inputs": records,
         "run": provenance(),
         "legacy_checks": legacy,
         "tables": {},
     }
-    for name, (level, source, note) in SOURCES.items():
+    for name, (level, source, note) in register.items():
         df = tables[name]
         if {
             "person",
@@ -114,7 +135,7 @@ def payload(tables, records, legacy):
             "filename",
             "person_id",
         } & {str(c).casefold() for c in df.columns}:
-            raise ValueError(f"Non-aggregate columns in {name}")
+            raise ValueError(f"Identifying columns in {name}")
         doc["tables"][name] = {
             "evidence": level,
             "source": source,
@@ -123,6 +144,8 @@ def payload(tables, records, legacy):
                 df.to_json(orient="records", double_precision=15, force_ascii=False)
             ),
         }
+    if expanded:
+        doc["analysis_id"] = analysis_id(doc)
     return doc
 
 
@@ -140,7 +163,7 @@ def read_snapshot(file):
             raise ValueError("Ambiguous archive with duplicate entries")
         manifest = json.loads(z.read("manifest.json"))
         if (
-            manifest.get("schema") != SCHEMA
+            manifest.get("schema") not in {SCHEMA, CURRENT}
             or "evidence.json" not in names
             or set(names) != set(manifest["files"]) | {"manifest.json"}
         ):
@@ -151,11 +174,27 @@ def read_snapshot(file):
                     raise ValueError(f"Snapshot checksum mismatch in {name}")
         doc = json.loads(z.read("evidence.json"))
     if (
-        doc.get("schema") != SCHEMA
-        or set(doc["tables"]) != set(SOURCES)
+        doc.get("schema") != manifest["schema"]
+        or set(doc["tables"]) != set(registry(doc["tables"]))
+        or (doc["schema"] == CURRENT) != ("Visits detail" in doc["tables"])
         or not set(REQUIRED).issubset(doc["inputs"])
     ):
         raise ValueError("Incompatible snapshot")
+    if doc["schema"] == CURRENT:
+        required = {"evidence.json", "README.md", "Evidence.xlsx", "studies.csv"}
+        if not required.issubset(names):
+            raise ValueError("Missing study evidence or documentation")
+        if ("Diagnostic PCA" in doc["tables"]) != ("variance.csv" in doc["inputs"]):
+            raise ValueError("Inconsistent diagnostic input")
+        if manifest.get("analysis_id") != doc.get("analysis_id") or doc.get(
+            "analysis_id"
+        ) != analysis_id(doc):
+            raise ValueError("Changed analysis data or review rules")
+        data = frames(doc)
+        for name, expected in review(data).items():
+            pd.testing.assert_frame_equal(
+                expected, data[name], check_dtype=False, atol=1e-12, rtol=0
+            )
     return doc
 
 
@@ -164,11 +203,14 @@ def frames(doc):
 
 
 def compare(snapshot, current):
-    for name in REQUIRED:
+    expected = REQUIRED + (
+        ("variance.csv",) if "Diagnostic PCA" in snapshot["tables"] else ()
+    )
+    for name in expected:
         if current["inputs"][name]["sha256"] != snapshot["inputs"][name]["sha256"]:
             raise ValueError(f"Source changed: {name}")
     a, b = frames(snapshot), frames(current)
-    for k in SOURCES:
+    for k in snapshot["tables"]:
         pd.testing.assert_frame_equal(a[k], b[k], check_dtype=False, atol=1e-8, rtol=0)
 
 
@@ -193,6 +235,18 @@ def excel(doc, tables, path):
         index.hide_gridlines(2)
         index.freeze_panes(1, 1)
         index.set_tab_color("#00816F")
+        if "analysis_id" in doc:
+            index.write("G1", "Analysis SHA-256", header)
+            index.set_column("G:G", 72)
+            index.write("G2", doc["analysis_id"])
+            index.write(
+                "G4",
+                "Private. Series codes apply only within their source table.",
+                body,
+            )
+            index.write(
+                "G5", "Evidence links → source column jumps to the tested row.", body
+            )
         index.write_row(
             0, 0, ["Table", "Evidence", "Rows", "Inputs", "Interpretation"], header
         )
@@ -241,11 +295,22 @@ def excel(doc, tables, path):
                 sh.set_column(j, j, width, fmt)
                 sh.write(0, j, c, header)
             sh.write_url(0, len(df.columns) + 1, "internal:Index!A1", string="Index")
+            if k == "Evidence links":
+                for pos, r in enumerate(df.itertuples(), 1):
+                    sh.write_url(
+                        pos,
+                        df.columns.get_loc("source"),
+                        f"internal:'{r.source}'!A{r.excel_row}",
+                        string=r.source,
+                    )
+            if k == "Questions":
+                sh.set_column(1, 5, 48, body)
+                for pos in range(1, len(df) + 1):
+                    sh.set_row(pos, 110)
         index.autofilter(0, 0, len(tables) + len(extra), 4)
 
 
-def publish(doc, out, mode):
-    from figures import render
+def publish(doc, out, mode, *, pdf=True):
 
     tables = frames(doc)
     out.mkdir(exist_ok=True, parents=True)
@@ -255,10 +320,16 @@ def publish(doc, out, mode):
         excel(doc, tables, stage / "Evidence.xlsx")
         for path in (HERE / "README.md", HERE / "studies.csv"):
             (stage / path.name).write_bytes(path.read_bytes())
-        render(tables, doc, stage)
+        if pdf:
+            if doc["schema"] == CURRENT:
+                from report import render
+            else:
+                from figures import render
+            render(tables, doc, stage)
         manifest = {
-            "schema": SCHEMA,
+            "schema": doc["schema"],
             "mode": mode,
+            "analysis_id": doc.get("analysis_id"),
             "renderer": provenance(),
             "files": {
                 p.relative_to(stage).as_posix(): sha(p)
@@ -278,6 +349,84 @@ def publish(doc, out, mode):
     print(dest / "MI-evidence.zip")
 
 
+def check_workbook(archive, doc):
+    """Verify the published cell values using a reader separate from the writer."""
+    with ZipFile(archive) as bundle:
+        book = load_workbook(BytesIO(bundle.read("Evidence.xlsx")), read_only=True)
+    try:
+        if book["Index"]["G2"].value != doc["analysis_id"]:
+            raise ValueError("Workbook version differs")
+        for name, meta in doc["tables"].items():
+            sheet = book[name]
+            expected = meta["rows"]
+            if not expected:
+                raise ValueError(f"No observations in {name}")
+            fields = list(expected[0])
+            rows = sheet.iter_rows(max_col=len(fields), values_only=True)
+            if tuple(fields) != next(rows):
+                raise ValueError(f"Workbook columns differ in {name}")
+            for i, (record, row) in enumerate(zip(expected, rows, strict=True), 2):
+                for key, actual in zip(fields, row, strict=True):
+                    value = record[key]
+                    if isinstance(value, float) and isinstance(actual, (float, int)):
+                        same = math.isclose(value, actual, rel_tol=1e-14, abs_tol=1e-8)
+                    else:
+                        same = value == actual or (value == "" and actual is None)
+                    if not same:
+                        raise ValueError(
+                            f"Workbook mismatch at {name}, row {i}, field {key}"
+                        )
+    finally:
+        book.close()
+
+
+def blind_input(doc):
+    """Give another analyst the measurement plan and data before showing our answers."""
+    plan = [
+        {k: r[k] for k in ("question", "objective", "focus")}
+        for r in doc["tables"]["Questions"]["rows"]
+    ]
+    links = [
+        {
+            k: r[k]
+            for k in (
+                "question",
+                "measure",
+                "dataset",
+                "unit",
+                "source",
+                "field",
+                "filters",
+            )
+        }
+        for r in doc["tables"]["Evidence links"]["rows"]
+    ]
+    return {
+        "analysis_id": doc["analysis_id"],
+        "questions": plan,
+        "comparisons": links,
+        "tables": {k: v for k, v in doc["tables"].items() if k not in REVIEW},
+    }
+
+
+def local_spectrum(inputs, path, *, serialized=False):
+    from variance import validate_diagnostic
+
+    frame = validate_diagnostic(path)
+    inputs["variance.csv"] = {"sha256": sha(path), "use": "calculation"}
+    if not serialized:
+        return {"Diagnostic PCA": frame}
+    level, source, note = DIAGNOSTIC["Diagnostic PCA"]
+    return {
+        "Diagnostic PCA": {
+            "evidence": level,
+            "source": source,
+            "definition": note,
+            "rows": json.loads(frame.to_json(orient="records", double_precision=15)),
+        }
+    }
+
+
 def main():
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
@@ -295,10 +444,45 @@ def main():
         help="Optional folder with BCI-Review.xlsx and BCI-Synthesis.xlsx",
     )
     parser.add_argument("--output", type=Path, default=PROJECT / "results/evidence")
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="Verify a saved package and its review rows without rendering",
+    )
+    parser.add_argument(
+        "--blind",
+        type=Path,
+        help="Write a private reviewer JSON without the narrative or reviewed decisions",
+    )
+    parser.add_argument(
+        "--no-pdf",
+        action="store_true",
+        help="Export the evidence and index independently of the report",
+    )
+    parser.add_argument(
+        "--spectrum",
+        type=Path,
+        help="Optional training spectrum exported by variance.py",
+    )
     args = parser.parse_args()
     if not __debug__:
         parser.error("Run without -O to enable the historical source checks.")
     saved = read_snapshot(args.snapshot) if args.snapshot else None
+    if args.check or args.blind:
+        if not saved or args.inputs or args.spectrum or args.legacy:
+            parser.error(
+                "--check and --blind require --snapshot without analysis inputs"
+            )
+        if saved["schema"] == CURRENT:
+            check_workbook(args.snapshot, saved)
+        if args.blind:
+            if saved["schema"] != CURRENT:
+                parser.error("Blind review requires a version 2 snapshot")
+            args.blind.parent.mkdir(parents=True, exist_ok=True)
+            with args.blind.open("xb") as out:
+                out.write(encode(blind_input(saved)))
+        print(saved.get("analysis_id", SCHEMA), len(saved["tables"]), "tables verified")
+        return
     if saved and not args.inputs:
         if args.legacy:
             parser.error("--legacy requires source reconstruction")
@@ -308,13 +492,30 @@ def main():
         root = (args.inputs or PROJECT / "results").resolve()
         t, sources = recalculate(root, saved["inputs"] if saved else None)
         legacy = compare_legacy(t, args.legacy) if args.legacy else []
+        if saved and "Diagnostic PCA" in saved["tables"]:
+            if not args.spectrum:
+                parser.error("Include the original --spectrum CSV for comparison")
+            t.update(local_spectrum(sources, args.spectrum))
         doc = payload(t, sources, legacy)
         mode = "recomputed from exports"
         if saved:
             compare(saved, doc)
             mode = "recomputed and compared with snapshot"
-    print(mode, len(doc["tables"]), "tables", flush=True)
-    publish(doc, args.output, mode)
+    if args.spectrum and "Diagnostic PCA" not in doc["tables"]:
+        if doc["schema"] != CURRENT:
+            parser.error("Local spectra require a version 2 snapshot or --inputs")
+        doc["parent_analysis_id"] = doc["analysis_id"]
+        doc["tables"].update(
+            local_spectrum(doc["inputs"], args.spectrum, serialized=True)
+        )
+        doc["analysis_id"] = analysis_id(doc)
+        mode += " with local spectrum"
+    elif args.spectrum and saved and not args.inputs:
+        parser.error(
+            "Use the original snapshot without local diagnostics to add a new spectrum"
+        )
+    print(mode, len(doc["tables"]), "tables", doc.get("analysis_id", ""), flush=True)
+    publish(doc, args.output, mode, pdf=not args.no_pdf)
 
 
 if __name__ == "__main__":

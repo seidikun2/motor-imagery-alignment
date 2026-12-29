@@ -1,0 +1,25 @@
+---
+name: mi-review
+description: Reconstruct or independently review motor-imagery EEG evidence, update the nine study questions, and prepare an auditable iteration.
+---
+
+# Review a motor imagery study
+
+Run commands from the repository root. Read `scripts/audit/README.md` and `scripts/audit/studies.csv` first. Use one version of the private evidence at a time. Keep a copy of the original bundle.
+
+## Workflow
+
+1. Identify the analysis SHA-256, task, source and target session, feature space, calibration budget and comparison. Determine whether the requested measurement already exists. Distinguish recalculating exports, rendering a report and fitting EEG models.
+2. For an existing bundle run `uv run --locked python scripts/audit --snapshot FILE --check`. To prepare independent review, use `--blind results/review.json` in place of `--check`. Give the reviewer only this JSON, the prompt below and relevant protocol or extraction code. Keep the prior narrative, answers and correspondence outside the initial review.
+3. Before new computation record which question it answers, the comparator, participant unit, endpoint, expected direction, uncertainty method, multiplicity family and practical relevance. Record data reuse and any exploratory change. Check for leakage, missing visits, order, non-cortical signals and incompatible calibration costs.
+4. Recover the old result before extending a method. Change the measured data or protocol in its owner module. Add its source and eligibility to the register and tests. Update the matching row selectors and limits in `questions.py`. Version changes to interpretation rules explicitly. Never insert observations in the renderer. Keep the original bundle and compare like-for-like estimates.
+5. After independent reconstruction, compare each estimate, unit, sample and direction with **Evidence links**. Resolve numerical mismatches at the source. Retain legitimate disagreements about interpretation. Report which questions remain open and which measurement could change the decision. Distinguish prespecified from retrospective analyses.
+6. Run the audit and window test suites. Check the English and Portuguese PDFs, including chart scales, individual trajectories, printed sample sizes and areas of missing data. Record the analysis ID in any new document. Keep private figures and JSON local.
+
+## Reusable prompt for a reviewer
+
+> Review the attached private measurement file for the stated analysis ID. Work independently of previous reports. Read the questions in order. For each, identify the population, task, independent unit, reference, test period and matched observations. Reconstruct the primary estimate from the most detailed available table, then compare it with the recorded estimate. Report n, effect size, units, uncertainty, adjusted significance, practical relevance, confounds and a defensible conclusion. Name the source table, fields and filters. Distinguish observation from prediction, calibration from test, and cross-person association from within-person change. Treat a missing test as unavailable. Never infer intrinsic dimension from PCA alone, voluntary control from instructed rest, or expertise from BACC alone. Explain what would overturn each conclusion. Return the numerical record before any narrative. Do not access earlier summaries or transmit participant-level material.
+
+## Review boundaries
+
+The outcome codes use the original adjusted p values. A code indicates statistical direction only. A small effect can be precise. The proposed 10 pp margin is descriptive for accuracy changes. It is not a threshold for correlations, electrophysiology or clinical effectiveness. Inspect both tails and sample availability. Do not count multiple analyses of the same recordings as replications.

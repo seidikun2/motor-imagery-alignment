@@ -1,0 +1,438 @@
+"""Evidence selected retrospectively for nine questions. No refitting, pooling or new tests."""
+
+import hashlib
+import json
+
+import pandas as pd
+from tables import SITES
+
+VERSION = "MI9-1"
+HAND = ["Stieger", "OpenBMI", "BCI IV 2a", "Zhou"]
+LEG = ["MI-12 training", "MI-12 bar"]
+TASKS = [*HAND, "Farabbi", *LEG]
+KEYS = {v: k for k, v in SITES.items()}
+REVIEW = {
+    "Questions": (
+        "review",
+        "Evidence links",
+        "Retrospective question, empirical result, interpretation limit and next decision. See MI9 rules.",
+    ),
+    "Evidence links": (
+        "review",
+        "Named rows of the other worksheets",
+        "Excel row includes header. Decisions use the unrounded recorded Holm p. Signs refer to the numerator shown. No recorrection here.",
+    ),
+}
+
+# A review criterion organizes prior comparisons. It does not create a confirmatory endpoint.
+PLAN = [
+    (
+        "Can the EEG contrast be reproduced?",
+        "Axes",
+        "A class contrast cannot determine intrinsic neural dimension.",
+        "Estimate stability in separate runs and inspect the whole training spectrum.",
+    ),
+    (
+        "Does it recur across cohorts?",
+        "Personal cosine",
+        "Repeated hand patterns do not validate separate-leg imagery.",
+        "Repeat with matched task, windows and numbers of trials.",
+    ),
+    (
+        "Is it linked to motor rhythms?",
+        "Adjusted beta",
+        "Quality and repeatability may share signal with the marker.",
+        "Test incremental value in disjoint windows. Record EMG and eye activity.",
+    ),
+    (
+        "Does it predict performance?",
+        "Forecast gain",
+        "Between-person association, cursor control and individual forecasts are different outcomes.",
+        "Evaluate future error against history on unseen visits.",
+    ),
+    (
+        "Does alignment help within a person?",
+        "EA",
+        "The six-trial adaptation differs from the historical 16-trial comparison.",
+        "Compare with no adaptation on identical later trials.",
+    ),
+    (
+        "Does transfer between people help?",
+        "External",
+        "An external model, a within-cohort pool and a mixture are different interventions.",
+        "Hold the recipient out of donor selection and match training budgets.",
+    ),
+    (
+        "Does a selected reference add value?",
+        "Selection gain",
+        "A rank on beta and BACC cannot verify skilled imagery or exclude muscle use.",
+        "Require independent physiology, performance and artifact checks before designating an expert.",
+    ),
+    (
+        "What should a new recording test?",
+        "Timing",
+        "Offline cue-locked results cannot demonstrate voluntary online activation.",
+        "Counterbalance cues, verify units and timing, include comparable idle periods and report false activations per minute.",
+    ),
+    (
+        "Which other methods improve decoding?",
+        "CBraMod pretraining",
+        "Different data budgets and random-weight controls answer separate questions.",
+        "Compare on the same trials and lock the pipeline before independent confirmation.",
+    ),
+]
+
+
+def decision(estimate, p):
+    if pd.isna(estimate) or pd.isna(p):
+        return "descriptive"
+    if not 0 <= p <= 1:
+        raise ValueError("Invalid adjusted probability")
+    if p >= 0.05 or estimate == 0:
+        return "uncertain"
+    return "positive" if estimate > 0 else "negative"
+
+
+def links(tables):
+    out = []
+
+    def add(q, measure, site, source, unit, *, stat="estimate", **match):
+        df = tables[source]
+        for col, value in match.items():
+            df = df[df[col].eq(value)]
+        if len(df) != 1:
+            raise ValueError(f"Ambiguous evidence for {source} {match}, got {len(df)}")
+        r = df.iloc[0]
+        x = r[stat]
+        p = r.get("p_holm")
+        out.append(
+            {
+                "question": f"Q{q}",
+                "measure": measure,
+                "dataset": site,
+                "unit": unit,
+                "estimate": x,
+                "lo": r.get("lo"),
+                "hi": r.get("hi"),
+                "p_holm": p,
+                "direction": decision(x, p),
+                "n": r.get("n", r.get("people")),
+                "visits": r.get("visits"),
+                "source": source,
+                "excel_row": int(df.index[0]) + 2,
+                "field": stat,
+                "filters": json.dumps(match, sort_keys=True, ensure_ascii=False),
+            }
+        )
+
+    for s in HAND:
+        code = KEYS[s]
+        add(
+            1,
+            "Axes",
+            s,
+            "Axes",
+            "log²",
+            dataset=code,
+            task="Hands",
+            phase="Task",
+            contrast="cv_1",
+        )
+        if s != "OpenBMI":
+            for i in [1, 2, 3]:
+                add(
+                    1,
+                    f"Four classes {i}",
+                    s,
+                    "Axes",
+                    "log²",
+                    dataset=code,
+                    task="2D control" if s == "Stieger" else "Four classes",
+                    phase="Task",
+                    contrast=f"cv_{i}",
+                )
+        for measure, outcome in [
+            ("Personal cosine", "self_cos"),
+            ("Group cosine", "shared_cos"),
+        ]:
+            add(
+                2,
+                measure,
+                s,
+                "Geometry",
+                "cosine",
+                dataset=s,
+                design="Balanced",
+                outcome=outcome,
+            )
+        for measure, model in [
+            ("Beta", "Unadjusted"),
+            ("Quality", "Quality"),
+            ("Adjusted beta", "Quality + agreement"),
+        ]:
+            add(
+                3,
+                measure,
+                s,
+                "Signal quality",
+                "rho",
+                dataset=s,
+                design="Balanced",
+                outcome="self_cos",
+                model=model,
+            )
+        for marker in ("mu", "beta", "cosine"):
+            add(
+                4,
+                marker,
+                s,
+                "Associations",
+                "rho",
+                dataset=s,
+                predictor=marker,
+                outcome="future_bacc",
+            )
+            if s == "Stieger":
+                add(
+                    4,
+                    "Cursor " + marker,
+                    s,
+                    "Associations",
+                    "rho",
+                    dataset=s,
+                    predictor=marker,
+                    outcome="future_cursor",
+                )
+        add(6, "External", s, "Axes", "pp", dataset=code, contrast="external_bacc")
+    for s in HAND + LEG:
+        add(
+            4,
+            "Forecast gain",
+            s,
+            "Forecast",
+            "pp",
+            dataset=s,
+            sample="Main",
+            reference="Performance",
+            model="Combined",
+        )
+        add(
+            4,
+            "Later minus earlier",
+            s,
+            "Power and time",
+            "pp",
+            cohort=s,
+            family="Time",
+            contrast="Offline BACC",
+        )
+    for s in TASKS:
+        for q, name, contrast, reference in [
+            (5, "EA", "ea", "previous"),
+            (5, "Shift", "shift", "previous"),
+            (6, "Peers", "peers", "previous"),
+            (6, "Peer EA", "peers_ea", "peers"),
+        ]:
+            add(
+                q,
+                name,
+                s,
+                "Study contrasts",
+                "pp",
+                dataset=KEYS[s],
+                contrast=contrast,
+                reference=reference,
+            )
+        add(
+            7,
+            "Physiology selector",
+            s,
+            "Selection",
+            "pp",
+            dataset=s,
+            panel="six",
+            sample="all",
+            contrast="physiology",
+            reference="quality",
+        )
+        add(9, "More calibration", s, "Calibration", "pp", dataset=KEYS[s])
+        for name, reference in [
+            ("CBraMod pretraining", "cbramod_random"),
+            ("CBraMod vs power", "power"),
+        ]:
+            add(
+                9,
+                name,
+                s,
+                "Models",
+                "pp",
+                dataset=s,
+                contrast="cbramod",
+                reference=reference,
+            )
+    for s in ("Stieger", "Zhou", *LEG):
+        add(
+            5,
+            "Historical centering",
+            s,
+            "Alignment",
+            "pp",
+            cohort=s,
+            endpoint="mean",
+            contrast="Center vs recent" if s in LEG else "Center vs fixed",
+        )
+    for q, title, key in [
+        (6, "All donors", "All donors vs personal"),
+        (7, "Selection gain", "Selected vs all"),
+        (7, "Full rotation", "full full / Selected vs center"),
+        (7, "Selected vs peers", "full full / Selected vs peers"),
+    ]:
+        add(
+            q,
+            title,
+            "Stieger",
+            "Alignment",
+            "pp",
+            cohort="Stieger",
+            endpoint="mean",
+            contrast=key,
+        )
+    for s in HAND[:2]:
+        add(
+            7,
+            "Profile gap",
+            s,
+            "Profiles",
+            "pp",
+            stat="difference",
+            dataset=KEYS[s],
+            metric="split_bacc",
+        )
+    add(
+        7,
+        "Cursor gap",
+        "Stieger",
+        "Profiles",
+        "pp",
+        stat="difference",
+        dataset="stieger",
+        metric="cursor_pct",
+    )
+    add(
+        7,
+        "Interaction",
+        "Stieger",
+        "Profile interaction",
+        "pp",
+        stat="difference",
+        method="selected_all",
+    )
+    for key, ref, alt in [
+        ("Timing", "500 to 1500", "1000 to 2000"),
+        ("Duration", "1000 to 2000", "500 to 2000"),
+        ("Longer and later", "500 to 1500", "500 to 2000"),
+    ]:
+        add(
+            8,
+            key,
+            "Stieger",
+            "Window changes",
+            "pp",
+            task="LR",
+            reference_ms=ref,
+            alternative_ms=alt,
+        )
+    for s in LEG:
+        for contrast in ("cue", "start0", "start500"):
+            add(
+                8,
+                contrast,
+                s,
+                "Study contrasts",
+                "pp",
+                dataset=KEYS[s],
+                family="timing",
+                contrast=contrast,
+                reference="power",
+            )
+    for size in ("xtiny", "tiny", "small", "base"):
+        key = f"Trn_to_Bar/{size}"
+        add(
+            9,
+            "UBM " + size,
+            LEG[1],
+            "Models",
+            "pp",
+            dataset=LEG[1],
+            contrast=key + "-pretrained",
+            reference=key + "-random",
+        )
+    for model in ("eegnex", "conformer"):
+        add(
+            9,
+            model,
+            LEG[1],
+            "Models",
+            "pp",
+            dataset=LEG[1],
+            contrast=model,
+            reference="pool_oas",
+        )
+    for model in ("svm", "lda", "oas"):
+        add(
+            9,
+            model,
+            LEG[1],
+            "Study contrasts",
+            "pp",
+            dataset=KEYS[LEG[1]],
+            contrast=model,
+            reference="power",
+        )
+    data = pd.DataFrame(out).sort_values("question", kind="stable", ignore_index=True)
+    if data.duplicated(["question", "measure", "dataset"]).any():
+        raise ValueError("Duplicate evidence key")
+    return data
+
+
+def review(tables):
+    values = links(tables)
+    rows = []
+    for i, (question, focus, limit, next_step) in enumerate(PLAN, 1):
+        key = f"Q{i}"
+        highlights = values[(values.question == key) & (values.measure == focus)]
+        if highlights.empty:
+            raise ValueError(f"No reference for {key}")
+        results = " | ".join(
+            f"{r.dataset} {r.estimate:+.3f} {r.unit} ({r.direction})"
+            for r in highlights.itertuples()
+        )
+        rows.append(
+            {
+                "question": key,
+                "objective": question,
+                "focus": focus,
+                "result": results,
+                "interpretation_limit": limit,
+                "next_test": next_step,
+                "rule_version": VERSION,
+            }
+        )
+    return {"Questions": pd.DataFrame(rows), "Evidence links": values}
+
+
+def analysis_id(doc):
+    """Fingerprint the data, displayed decision rules and input files, independent of prose layout."""
+    values = {name: meta["rows"] for name, meta in doc["tables"].items()}
+    hashes = {
+        k: v["sha256"]
+        for k, v in doc["inputs"].items()
+        if v.get("use") == "calculation"
+    }
+    content = json.dumps(
+        [VERSION, hashes, values],
+        sort_keys=True,
+        allow_nan=False,
+        separators=(",", ":"),
+    )
+    return hashlib.sha256(content.encode()).hexdigest()

@@ -1,6 +1,6 @@
 # Motor imagery study record
 
-This is the entry point for an independent review. The study asks whether a reproducible EEG difference between imagined movements relates to physiology, predicts performance and supports better control. The public code records the protocols, questions and checks. Keep the evidence files and all MI-12 results private.
+This is the entry point for an independent review. The study asks whether a reproducible EEG difference between imagined movements relates to physiology, predicts performance and supports better control. The public code records the protocols, questions and checks. See also the [research workflow](../../AGENTS.md) and [independent-review prompt](../../.agents/skills/mi-review/SKILL.md). Keep the evidence files and all MI-12 results private.
 
 ## Inspect a released analysis
 
@@ -16,6 +16,50 @@ The command verifies the ZIP entries against the internal SHA-256 manifest and r
 3. Read **Study-PT.pdf** or **Study-EN.pdf**. Each footer names the worksheets for that page. The **figures/** directory holds editable SVG pages with live text. **Evidence.xlsx → Index** links to each table, source and interpretation. **Inputs** records expected, observed and missing files. **Previous reports** records the comparisons actually performed, when available.
 4. For automated review, read **evidence.json**. Each entry in **tables** gives an evidence level, source, definition and records. JSON null denotes missing data. **run** describes the calculation. **manifest.json** describes the renderer, versions and hashes of the generated files. Rendering preserves the original run record. Different PDF timestamps or font versions can change file bytes.
 5. Keep the package private even after removing codes. Small strata, ranks and sensitivity analyses can disclose individual outcomes. Do not commit the bundle, source exports, WAP code, raw EEG, identifiers or caches. The project ignores **results/**. Use a protected backup for recovery across machines.
+
+## Nine-question evidence
+
+Version 2 keeps the original 41 evidence tables and adds seven. The default PDF has 11 pages. A protocol overview precedes Q1–Q9. Q4 includes a separate page for individual leg trajectories. The optional local spectrum adds a page under Q1. Version 1 remains readable and renders its original design. Rebuilding from the original exports is necessary to recover observations missing from a version 1 snapshot.
+
+| Worksheet | Purpose |
+| --- | --- |
+| Questions | Fixed question, one focus comparison, observed direction, interpretation limit and next test |
+| Evidence links | Full set of named comparisons with source hyperlinks, exact filters, unit, effect, interval when available and original adjusted p |
+| Visits detail | Session or block BACC, cursor and μ/β power by private series. Rows that lack a usable baseline have missing power |
+| Transfer visits | Accuracy of fixed, centered and rotated personal models by later hand session |
+| EEG time course | Participant means by electrode, hand, block and overlapping time window. These are derived powers, not raw EEG |
+| Intervals | Windows in seconds, relative to the cue or marker 781 as indicated |
+| PCA variance | Cumulative feature variance with the fit scope, session, band and denominator attached |
+
+**Trace a claim.** Start with a question in Questions. Filter Evidence links on that question. Follow the source link to the exact worksheet row. In JSON select the named table and match every value in the filters object. The effect field is explicit. Excel row 2 is JSON row 0. Indices locate a specific export version. New versions may reorder rows. Always compare filters as well. Individual series codes are local to the table and dataset. Only the two MI-12 tasks in Visits detail use a shared code. Never link anonymous ranks across panels.
+
+**Interpretation.** MI9-1 is a retrospective review plan. Positive and negative mean the reported Holm p is below 0.05 and the estimated sign has that direction. Uncertain includes null or imprecise results. Descriptive means a test or estimate is unavailable. The focus is a reproducible starting point, not a verdict on the entire question. These codes carry no clinical meaning. Intervals are pointwise. The direction of the contrast, exposure to training labels, uncertainty and possible confounds still require independent assessment.
+
+**Same version.** The analysis ID covers the versioned review rules, calculation input hashes and all numerical and decision rows. English and Portuguese reports share this ID. Figure styling and PDF timestamps do not affect it. A recalculation can match within numerical tolerance without byte identity. Compare the exact ID before calling two artifacts the same version. The archive records software, renderer and file hashes separately.
+
+```bash
+uv run --locked python scripts/audit --snapshot "$HOME/Downloads/MI-evidence.zip" --check
+uv run --locked python scripts/audit --snapshot "$HOME/Downloads/MI-evidence.zip" --blind results/review.json
+```
+
+Both commands check the manifest and version 2 evidence, regenerate the decision rows, and compare the workbook values with JSON via openpyxl. The second writes a new private reviewer file with measured data, source metadata, question wording and comparison filters. It omits the answers, directional labels and report narrative. For an evidence-only build, use **--no-pdf**. A reviewer should derive answers before opening the report and retain any disagreement about interpretation. Matching prose is unnecessary.
+
+### Chart definitions
+
+- **PCA.** For each hand visit in extensive, divide cumulative eigenvalues by total training variance in numerical component order. Check the participation ratio. Average across visits within a person before averaging across people. The shaded region is the interquartile range of personal curves. The crossing of the group curve differs from the median individual number of components. Source-session PCA and standardized full-montage tangents have different scaling, sessions and dimension. The latter has only recorded checkpoints. The three axes possible for four class means are a separate cross-validation analysis.
+- **Hand transfer.** Templates uses all available target sessions in Q2. Historical centering in Q5 restricts Stieger to S7, S9 and S11. Paired changes use equal participant weights. The external model in Q6 changes both the estimator and the training population. The 75/25 mixture instead uses normalized logistic coefficients. Combining people changes training volume.
+- **Power.** Stieger time courses use direct C3 and C4 measurements, the first half of each session, a one-second Hann window and 200 ms stride. Average both hands equally within each person. Pointwise percentile intervals use 10,000 participant resamples with seed 412. The Q3 table uses beta after subtracting four neighboring electrodes at +2 to +3 s, with S5 as the Stieger reference and S1 elsewhere. Q4 correlations use the mean of both halves of S1, while Visits detail gives the first-half hand responses. The source for the Q4 correlations is extensive / Visits in forecast.py.
+- **Leg trajectories.** The earlier within-block evaluation screened whole recordings and trained on three examples per leg. The chart orders eligible blocks separately per task and person. The x axis is ordered visits, not elapsed time. It includes all scores without smoothing. Missing power remains missing. Power reflects late trials, except the explicitly marked early fields. The separate learning sample and forecasts use different inclusion rules.
+
+### Optional common PCA from local training data
+
+The historical exports do not contain full MI-12 eigenvalue spectra. To calculate a separate diagnostic use a machine with the local comparison data and its companion checkout. Match paths to **--study**. Keep the received archive unchanged.
+
+```bash
+uv run --locked python scripts/audit/variance.py --results results && uv run --locked python scripts/audit --snapshot "$HOME/Downloads/MI-evidence.zip" --spectrum results/variance.csv
+```
+
+The diagnostic applies early-only quality screening to available segments and requires three retained examples per class. It estimates the centered spectrum of trace-normalized 8–30 Hz OAS covariance at the identity. Block eligibility also depends on the upstream readers and data availability. No classifier or final-half sample is fitted. Different channel counts and small early sample sizes can produce different ranks even for the same underlying signal. A block with m observations has at most m − 1 nonzero centered components. The new file has its own SHA-256 and the resulting package receives a new analysis ID. Use **--spectrum** with the same CSV when independently recalculating the augmented package. Only included datasets appear. Never fill gaps with synthetic values.
 
 ## Recalculate and compare
 
@@ -53,7 +97,7 @@ A uses L2 logistic regression (C = 1) on ten examples per leg from the latest el
 | export | Tables extracted, matched or reshaped from reports | Original fits and tests were not independently replayed |
 | check | A broader multiple-testing correction on recorded p values | Sensitivity analysis only |
 
-The table registry is in [tables.py](tables.py). [decoding.py](decoding.py) checks balanced accuracy, filters, rest, windows and budgets. [stability.py](stability.py) reconstructs time, strategy and physiology results. [reference_audit.py](reference_audit.py) compares initial profiles. [forecast.py](forecast.py) fits the prediction models. [calibration_audit.py](calibration_audit.py) checks the block and participant summaries from private trial scores. They run in temporary storage. [figures.py](figures.py) renders the reports from named rows. [The entry point](__main__.py) records the environment, checks old workbooks and builds the bundle. Use Python without optimization to preserve validation assertions.
+The table registry is in [tables.py](tables.py). [decoding.py](decoding.py) checks balanced accuracy, filters, rest, windows and budgets. [stability.py](stability.py) reconstructs time, strategy and physiology results. [reference_audit.py](reference_audit.py) compares initial profiles. [forecast.py](forecast.py) fits the prediction models. [calibration_audit.py](calibration_audit.py) checks the block and participant summaries from private trial scores. They run in temporary storage. [measurements.py](measurements.py) collects private longitudinal and spectral data. [questions.py](questions.py) links evidence and decisions. [report.py](report.py) renders version 2 and [figures.py](figures.py) preserves version 1. [The entry point](__main__.py) records the environment, checks old workbooks and builds the bundle. Use Python without optimization to preserve validation assertions.
 
 **Data and tasks.** The hand cohorts are Stieger, OpenBMI, BCI Competition IV 2a, Zhou and Farabbi. Availability varies by analysis. MI-12 training and bar feedback involve the same leg-imagery participants. Analyze tasks separately. Stieger instructed rest, the period before a cue and ongoing absence of commands are different conditions. Do not equate cursor hits, offline left/right classification and future score prediction. Zuo and IMU-MI_A require eligible recordings before making a separate-leg replication claim.
 
