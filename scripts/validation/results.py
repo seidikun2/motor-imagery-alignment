@@ -160,7 +160,12 @@ def workbook(file, data):
                     i,
                     i,
                     min(
-                        70, max(14, len(k) + 4, int(v.astype(str).str.len().max()) + 2)
+                        70,
+                        max(
+                            14,
+                            len(k) + 4,
+                            int(v.astype(str).str.len().fillna(0).max()) + 2,
+                        ),
                     ),
                     fmt,
                 )
@@ -186,61 +191,7 @@ def publish(root, rows, records, counts, issues, identity, questions):
     data["questions"] = questions
     coverage = data["coverage"]
     print(coverage.to_string(index=False), flush=True)
-    # Runtime measurements and cache hits do not change the scientific identifier.
-    payload = encode(
-        {
-            "run": identity,
-            "blocks": rows,
-            "inputs": [
-                {k: v for k, v in r.items() if k != "ms_per_trial"} for r in records
-            ],
-        }
-    )
-    from hashlib import sha256
-
-    identifier = sha256(payload).hexdigest()
-    directory = root / "validation.parts"
-    stamp = datetime.now(UTC).strftime("%Y%m%d-%H%M%S-%f")
-    with TemporaryDirectory(dir=directory) as tmp:
-        folder = Path(tmp)
-        local = folder / "ledger.json.gz"
-        with gzip.open(local, "wb") as file:
-            file.write(payload)
-        local.replace(directory / f"private-{identifier[:12]}.json.gz")
-        data["run"] = pd.DataFrame(
-            [
-                {
-                    "analysis_id": identifier,
-                    "question_scope": "Q1–Q9",
-                    "pipeline": "validation-v2",
-                }
-            ]
-        )
-        workbook(folder / "Results.xlsx", data)
-        numerical = {
-            k: json.loads(v.to_json(orient="records", double_precision=15))
-            for k, v in data.items()
-        }
-        (folder / "tables.json").write_bytes(encode(numerical))
-        (folder / "Methods.md").write_bytes((HERE / "README.md").read_bytes())
-        render(folder, data, identifier)
-        manifest = dict(
-            analysis_id=identifier,
-            **identity,
-            files={p.name: cache.sha(p) for p in sorted(folder.iterdir())},
-        )
-        (folder / "manifest.json").write_bytes(encode(manifest))
-        dest = root / f"validation-{stamp}.zip"
-        file = folder / "archive.zip"
-        with ZipFile(file, "x", compression=ZIP_DEFLATED) as z:
-            for name in [*manifest["files"], "manifest.json"]:
-                z.write(folder / name, name)
-        with ZipFile(file) as z:
-            if z.testzip() is not None:
-                raise ValueError("Invalid archive")
-        file.replace(dest)
-    print(f"Aggregate results: {dest}", flush=True)
-    print(f"Private ledger stays in {directory}.", flush=True)
+    archive(root, data, identity, rows, records, render)
     missing = []
     for site in identity["tasks"]:
         if site.startswith("mi12_"):
@@ -271,3 +222,75 @@ def publish(root, rows, records, counts, issues, identity, questions):
             flush=True,
         )
     return 0
+
+
+def archive(
+    root,
+    data,
+    identity,
+    rows,
+    records,
+    render,
+    *,
+    stem="validation",
+    pipeline="validation-v2",
+    scope="Q1–Q9",
+    methods="README.md",
+):
+    """Save reproducible outputs and keep trial-level records outside the ZIP."""
+    # Runtime measurements and cache hits do not change the scientific identifier.
+    payload = encode(
+        {
+            "run": identity,
+            "blocks": rows,
+            "inputs": [
+                {k: v for k, v in r.items() if k != "ms_per_trial"} for r in records
+            ],
+        }
+    )
+    from hashlib import sha256
+
+    identifier = sha256(payload).hexdigest()
+    directory = root / f"{stem}.parts"
+    stamp = datetime.now(UTC).strftime("%Y%m%d-%H%M%S-%f")
+    with TemporaryDirectory(dir=directory) as tmp:
+        folder = Path(tmp)
+        local = folder / "ledger.json.gz"
+        with gzip.open(local, "wb") as file:
+            file.write(payload)
+        local.replace(directory / f"private-{identifier[:12]}.json.gz")
+        data["run"] = pd.DataFrame(
+            [
+                {
+                    "analysis_id": identifier,
+                    "question_scope": scope,
+                    "pipeline": pipeline,
+                }
+            ]
+        )
+        workbook(folder / "Results.xlsx", data)
+        numerical = {
+            k: json.loads(v.to_json(orient="records", double_precision=15))
+            for k, v in data.items()
+        }
+        (folder / "tables.json").write_bytes(encode(numerical))
+        (folder / "Methods.md").write_bytes((HERE / methods).read_bytes())
+        render(folder, data, identifier)
+        manifest = dict(
+            analysis_id=identifier,
+            **identity,
+            files={p.name: cache.sha(p) for p in sorted(folder.iterdir())},
+        )
+        (folder / "manifest.json").write_bytes(encode(manifest))
+        dest = root / f"{stem}-{stamp}.zip"
+        file = folder / "archive.zip"
+        with ZipFile(file, "x", compression=ZIP_DEFLATED) as z:
+            for name in [*manifest["files"], "manifest.json"]:
+                z.write(folder / name, name)
+        with ZipFile(file) as z:
+            if z.testzip() is not None:
+                raise ValueError("Invalid archive")
+        file.replace(dest)
+    print(f"Study results: {dest}", flush=True)
+    print(f"Private ledger stays in {directory}.", flush=True)
+    return dest

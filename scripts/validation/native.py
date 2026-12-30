@@ -116,7 +116,7 @@ def db(x):
     return 10 * np.log10(np.maximum(np.var(x, axis=-1), 1e-24))
 
 
-def screen(x, early, eligible):
+def screen(x, early, eligible, *, return_valid=False):
     """Reject duplicate epochs in order. Fit channel thresholds using early trials only."""
     z = np.ptp(x, axis=2)
     varying = np.ptp(x - x[:, :1], axis=2).max(1) > 0
@@ -139,6 +139,8 @@ def screen(x, early, eligible):
         limit = 5 * np.maximum(0.1, median_abs_deviation(ref, axis=0, scale="normal"))
         keep = valid & (np.abs(log - np.median(ref, axis=0)) <= limit).all(axis=1)
     counts.update(screened_out=int(valid.sum() - keep.sum()), retained=int(keep.sum()))
+    if return_valid:
+        return keep, counts, valid
     return keep, counts
 
 
@@ -239,7 +241,7 @@ def transform(data, epochs, checks):
     return out
 
 
-def read(job):
+def read(job, *, process=transform):
     """All four cached ledgers must agree before reading the matching recording."""
     _, _, paths, _, load = job
     key, selection, flags, master = load.args[:4]
@@ -257,8 +259,11 @@ def read(job):
         raise Rejected("cache_shape")
     checks, epochs = extract(paths[-1], selection, data)
     fingerprint = sha256(np.ascontiguousarray(epochs["task"])).hexdigest()
-    features = transform(data, epochs, checks)
-    ledger = mi12.read_window(*selection["start250"])[0][0]
+    keys, _, _, _, delay, *_ = mi12.read_window(*selection["start250"])
+    ledger = keys[0]
+    elapsed = np.array([k[-1] - ledger[-1] for k in keys]) / checks["sfreq_hz"]
+    data["window_end_s"] = elapsed + delay + 1.25
+    features = process(data, epochs, checks)
     return (
         checks,
         features,

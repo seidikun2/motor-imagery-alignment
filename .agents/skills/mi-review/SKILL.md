@@ -7,6 +7,10 @@ description: Reconstruct or independently review motor-imagery EEG evidence, upd
 
 Run commands from the repository root. Read `scripts/audit/README.md` and `scripts/audit/studies.csv` first. Use one version of the private evidence at a time. Keep a copy of the original bundle.
 
+## Reporting new calibration evidence
+
+Apply [the writing guide](../../../SCIENTIFIC_WRITING_STYLE.md) to summaries, figures and captions. For stage 31, use [the calibration protocol](../../../scripts/validation/Calibration.md) and its own analysis ID. Check the first-trial and later-trial denominators separately. Verify acquisition costs, matched trials, calibration label access and failures from the private ledger. Trace effects through the questions, performance, budgets, physiology and effects tables. Never substitute this archive for validation-v1.
+
 ## Consolidated packet
 
 For an existing consolidated study, use `uv run --locked python scripts/audit --review results/review --check`. Check that the printed review ID matches the assigned version. The role-specific instructions are in [AGENTS.md](../../../AGENTS.md). Work from **results/review/measurements.json** in a fresh context. Read the two analysis IDs and distinguish the history, validation and waveform sections. Historical results use `history.tables[name].rows`. Validation results use `validation[name]`. The diagnostic uses `waveforms.conditions[task]`. Keep trial counts and unique participants separate.

@@ -2,6 +2,20 @@
 
 Does a stable EEG contrast help us decode left and right imagery on a later day? The hand cohorts and the MI-12 leg protocol have distinct sensors, timing and controls. Analyze them separately.
 
+## Calibration across sessions
+
+The [calibration protocol](scripts/validation/Calibration.md) tests whether mapping current covariances to an earlier training day improves left versus right leg decoding over feature centering. The primary condition is MI-12 with bar feedback. See the [scientific writing guide](SCIENTIFIC_WRITING_STYLE.md) for reporting and the [study register](scripts/audit/studies.csv) for analysis history.
+
+Mount the original recording drive. Keep **motor-imagery-foundation-models** beside this checkout, including its **results/MI-12-round4**, **results/wap-index** and optional **paired_models.py**. Preserve local caches. Run from this repository.
+
+```bash
+python3 scripts/study.py --calibration
+```
+
+Open the new **results/calibration-*.zip**. Read **Report-PT.pdf** or **Report-EN.pdf**, then check **coverage**, **status**, **quality**, **budgets** and **effects** in **Results.xlsx**. The archive includes editable SVGs, methods, measurement tables and a manifest. Keep it private. Trial scores and source identities stay in **results/calibration.parts/**. Rerunning the command reuses compatible features and model scores. Historical results remain unchanged.
+
+By default the command includes all available datasets, filter-bank CSP, EEGNet and frozen CBraMod with random-weight controls. The launcher can download optional dependencies and weights. Pass `--cb-weights DIR` for a local checkpoint or `--models` with no values for conventional models only. Missing inputs and optional model failures are reported separately. A study without the requested MI-12 comparisons returns a diagnostic archive and exit code 2.
+
 ## Read and verify the study
 
 Start with the [nine-question review](scripts/audit/README.md#consolidated-review). With the private **results/review/** folder installed, open **Review.xlsx** and follow **Questions → Evidence links → source**. The public repository contains methods, code, tests and review instructions. The measurements, participant trajectories and reports stay local.

@@ -438,14 +438,14 @@ def pages(tables, tr):
         yield fig
 
 
-def render(folder, tables, identifier):
+def render(folder, tables, identifier, *, build=pages):
     with mpl.rc_context(
         {"pdf.fonttype": 42, "svg.fonttype": "none", "font.family": "DejaVu Sans"}
     ):
         for lang in ("EN", "PT"):
             with PdfPages(folder / f"Report-{lang}.pdf") as pdf:
                 for i, fig in enumerate(
-                    pages(tables, lambda en, pt, lang=lang: pt if lang == "PT" else en),
+                    build(tables, lambda en, pt, lang=lang: pt if lang == "PT" else en),
                     1,
                 ):
                     fig.text(

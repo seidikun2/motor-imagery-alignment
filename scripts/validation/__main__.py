@@ -37,6 +37,11 @@ ERRORS = (
 def arguments(argv=None):
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument(
+        "--calibration",
+        action="store_true",
+        help="Compare personal calibration on later days.",
+    )
+    cli.add_argument(
         "--foundation",
         type=Path,
         default=Path.cwd().parent / "motor-imagery-foundation-models",
@@ -51,20 +56,23 @@ def arguments(argv=None):
     cli.add_argument(
         "--models",
         nargs="*",
-        choices=["cbramod"],
-        default=["cbramod"],
-        help="Leave empty to skip CBraMod.",
+        choices=["cbramod", "eegnet"],
+        help="Optional models. Leave empty to run conventional methods only.",
     )
     cli.add_argument(
         "--cb-weights", type=Path, help="Local directory containing model.safetensors"
     )
     args = cli.parse_args(argv)
+    if args.models is None:
+        args.models = ["eegnet", "cbramod"] if args.calibration else ["cbramod"]
+    if not args.calibration and "eegnet" in args.models:
+        cli.error("EEGNet requires --calibration")
     args.datasets = tuple(dict.fromkeys(args.datasets))
     args.native = args.native or sources.stieger_directory()
     return args
 
 
-def checkpoint(folder, key, compute):
+def checkpoint(folder, key, compute, *, validate=None):
     """Atomic numeric arrays and JSON only. Resume completed recordings after interruption."""
     path = folder / (key + ".npz")
     if path.is_file():
@@ -73,10 +81,14 @@ def checkpoint(folder, key, compute):
                 data = dict(archive)
             info = json.loads(str(data.pop("manifest")))
             if info["key"] == key and set(data) == set(info["arrays"]):
+                if validate is not None:
+                    validate(data)
                 return info["metadata"], data, True
         except ERRORS:
             pass
     meta, arrays = compute()
+    if meta.get("failures"):
+        return meta, arrays, False
     manifest = json.dumps(
         {"key": key, "arrays": sorted(arrays), "metadata": meta},
         allow_nan=False,
@@ -89,7 +101,7 @@ def checkpoint(folder, key, compute):
     return meta, arrays, False
 
 
-def cached_native(job, folder, version):
+def cached_native(job, folder, version, *, reader=None):
     person, day, paths, token, load = job
     if len(paths) != len(mi12.WINDOWS) + 1:
         raise native.Rejected("no_verified_recording")
@@ -107,7 +119,7 @@ def cached_native(job, folder, version):
     )
 
     def compute():
-        meta, features, fingerprint, subject, session = native.read(job)
+        meta, features, fingerprint, subject, session = (reader or native.read)(job)
         return {
             "checks": meta,
             "fingerprint": fingerprint,
@@ -187,14 +199,16 @@ def public_visit(site, job, study, software):
 def check_identity(people, stamp, meta):
     person, subject = stamp["person"], meta["subject"]
     if (
-        people.setdefault(("subject", subject), person) != person
-        or people.setdefault(("person", person), subject) != subject
+        people.get(("subject", subject), person) != person
+        or people.get(("person", person), subject) != subject
     ):
         raise native.Rejected("inconsistent_subject")
     key = (stamp["dataset"], person)
     prev = people.get(key)
     if prev and (prev[0] >= stamp["day"] or prev[1] >= meta["session"]):
         raise native.Rejected("inconsistent_chronology")
+    people["subject", subject] = person
+    people["person", person] = subject
     people[key] = (stamp["day"], meta["session"])
 
 
@@ -285,6 +299,10 @@ def analyze(site, jobs, folder, software, version, suite, people):
 
 
 def run(args):
+    if getattr(args, "calibration", False):
+        from prospective import run_calibration
+
+        return run_calibration(args, cached_native, checkpoint, check_identity)
     from results import publish
 
     # Use the same questions as the earlier independent review.

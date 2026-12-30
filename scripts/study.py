@@ -20,15 +20,19 @@ def main():
     args = sys.argv[1:]
     mode = (
         args.pop(0)
-        if args and args[0] in ("--study", "--learning", "--validation")
+        if args
+        and args[0] in ("--study", "--learning", "--validation", "--calibration")
         else "--study"
     )
     module = "mi_alignment.comparison" + (".learning" if mode == "--learning" else "")
     target = ["scripts/validation"] if mode == "--validation" else ["-m", module]
+    if mode == "--calibration":
+        target = ["scripts/validation", "--calibration"]
     opts = []
     requested = args[args.index("--models") + 1 :] if "--models" in args else None
     if not {"--help", "-h"}.intersection(args) and (
-        requested is None or {"eegnex", "conformer", "cbramod"}.intersection(requested)
+        requested is None
+        or {"eegnex", "conformer", "cbramod", "eegnet"}.intersection(requested)
     ):
         opts = [
             "--isolated",

@@ -551,3 +551,45 @@ def analysis_id(doc):
         separators=(",", ":"),
     )
     return hashlib.sha256(content.encode()).hexdigest()
+
+
+def calibration_questions():
+    """Trace future-day estimates to their comparisons without rewriting earlier decisions."""
+    rows = [
+        ("effects", "geometry", "Held-out labels describe class direction only."),
+        (
+            "effects",
+            "align vs center by dataset",
+            "Do not pool different tasks or overlapping samples.",
+        ),
+        (
+            "physiology",
+            "left and right task vs fixation by channel",
+            "A power change cannot establish motor intent.",
+        ),
+        (
+            "effects",
+            "forecast",
+            "Earlier measurements only. Repeated people limit generalization.",
+        ),
+        (
+            "effects",
+            "align vs center and align vs fixed",
+            "Distinguish calibration costs from accuracy gains.",
+        ),
+        ("unavailable", "No donor training", "Personal transfer only."),
+        (
+            "unavailable",
+            "No expert selection",
+            "A calibration gain cannot establish expertise.",
+        ),
+        (
+            "unavailable",
+            "No continuous no-command observations",
+            "Cued EEG cannot establish voluntary activation.",
+        ),
+        ("effects", "models", "Frozen probes do not estimate fine-tuning benefits."),
+    ]
+    table = validation_questions()[["id", "question"]].copy()
+    table[["table", "measurement", "limit"]] = rows
+    return table

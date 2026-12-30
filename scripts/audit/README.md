@@ -2,6 +2,10 @@
 
 This is the entry point for an independent review. The study asks whether a reproducible EEG difference between imagined movements relates to physiology, predicts performance and supports better control. The public code records the protocols, questions and checks. See also the [research workflow](../../AGENTS.md) and [independent-review prompt](../../.agents/skills/mi-review/SKILL.md). Keep the evidence files and all MI-12 results private.
 
+## Calibration across sessions
+
+Stage 31 runs separately with `python3 scripts/study.py --calibration`. Its [protocol](../validation/Calibration.md) defines the trial costs, primary comparison and sensitivity tests. The new archive includes the nine questions with the applicable selectors and limitations. The historical consolidation below remains pinned to the original versions. Do not pass calibration output as validation-v1.
+
 ## Consolidated review
 
 The private review combines MI9-2, validation-v1 and the waveform follow-up. It makes no new EEG predictions. These sources reuse recordings. Keep hand and leg tasks separate. **Validation-v2** is a prospective code revision. Never relabel old results as v2.

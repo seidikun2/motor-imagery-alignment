@@ -2,6 +2,10 @@
 
 Start with the [study record](scripts/audit/README.md#consolidated-review), [chronology](scripts/audit/studies.csv) and [review skill](.agents/skills/mi-review/SKILL.md). The study asks whether reproducible motor imagery EEG differences support better control. [questions.py](scripts/audit/questions.py) defines the nine questions. Keep discovery, validation and changes proposed for a future run separate.
 
+## Scientific writing
+
+Before answering or drafting or reviewing a report, look for [SCIENTIFIC_WRITING_STYLE.md](SCIENTIFIC_WRITING_STYLE.md) in the project root. If present, read it and apply its guidance subject to the current request. Otherwise follow the current prompt. Use the same evidence in every language. Lead with the finding, its comparator, uncertainty and main limitation. Cite primary sources beside claims and distinguish examples from measurements. The project guide adapts version 0.6 and preserves the Portuguese terminology.
+
 ## Independent review
 
 When independent agents are requested, give each a fresh context, the same verified measurement packet, its extraction code and a single role. Withhold correspondence, prior conclusions and other reviews. Ask for numerical evidence and counterexamples before interpretation. Record disagreements, unavailable checks and the response to each material concern.
