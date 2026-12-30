@@ -11,6 +11,7 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from zipfile import ZipFile
 
+import consolidate
 import numpy as np
 import pandas as pd
 from calibration import calibrate, evaluate
@@ -209,6 +210,34 @@ class AuditTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Workbook mismatch"):
             api["check_workbook"](package, doc)
 
+    def test_review_workbook_links_and_sources_are_checked(self):
+        doc = self.doc()
+        doc.update(analysis_id="synthetic", versions={"Input": "test"})
+        doc["tables"]["Evidence links"] = {
+            "rows": [{"source": "Coverage", "excel_row": 2}],
+            "source": "test",
+            "evidence": "test",
+            "definition": "test link",
+        }
+        path = self.root / "Review.xlsx"
+        api["excel"](doc, api["frames"](doc), path)
+        api["check_workbook"](path, doc)
+        for sheet, field, value, message in (
+            ("Evidence links", "A2", None, "Unexpected link"),
+            ("Inputs", "B2", "changed", "Workbook mismatch"),
+            ("Index", "G8", "other", "Source version"),
+        ):
+            book = load_workbook(path)
+            if value is None:
+                book[sheet][field].hyperlink.location = "'Coverage'!A3"
+            else:
+                book[sheet][field] = value
+            changed = self.root / "changed.xlsx"
+            book.save(changed)
+            book.close()
+            with self.assertRaisesRegex(ValueError, message):
+                api["check_workbook"](changed, doc)
+
     def test_reject_substituted_id_or_missing_workbook(self):
         doc = self.doc()
         doc["schema"] = api["CURRENT"]
@@ -269,3 +298,160 @@ class CalibrationTests(unittest.TestCase):
         altered = calibrate(self.source, self.target)
         for model in scores:
             np.testing.assert_allclose(scores[model][:-1], altered[model][:-1])
+
+
+class StudyReview(unittest.TestCase):
+    """Cross-export checks using synthetic study rows only."""
+
+    def setUp(self):
+        self.result = {
+            "questions": "Q4 Q8",
+            "kind": "side",
+            "dataset": "test",
+            "sample": "all",
+            "period": "all",
+            "family": "decoding",
+            "family_size": 2,
+            "n": 5,
+            "blocks": 8,
+            "unit": "pp",
+            "mean": 55.0,
+            "reference_mean": 50.0,
+            "estimate": 5.0,
+            "contrast": "motor",
+            "reference": "chance",
+            "lo": -1,
+            "hi": 11,
+            "p": 0.04,
+            "p_holm": 0.08,
+        }
+        self.unavailable = dict(
+            self.result,
+            contrast="missing",
+            mean=None,
+            estimate=None,
+            p=None,
+            p_holm=None,
+            lo=None,
+            hi=None,
+        )
+
+    def test_holm_includes_missing_tests_and_checks_recall(self):
+        data = {
+            "performance": [{"recall0": 50, "recall1": 60, "bacc": 55}],
+            "effects": [self.result, self.unavailable],
+            "associations": [dict(self.result, family_size=1, p_holm=0.04)],
+        }
+        consolidate.verify_statistics(data)
+        for key, field, value in [
+            ("effects", "p_holm", 0.04),
+            ("effects", "estimate", 6),
+            ("performance", "bacc", 56),
+        ]:
+            wrong = deepcopy(data)
+            wrong[key][0][field] = value
+            with self.assertRaises(AssertionError):
+                consolidate.verify_statistics(wrong)
+
+    def test_expected_families_counts_and_values(self):
+        base = {
+            "dataset": "test",
+            "kind": "public",
+            "sample": "all",
+            "period": "first",
+            "n": 6,
+            "blocks": 6,
+        }
+        row = {**base, "model": "oas", "bacc": 55, "recall0": 60, "recall1": 50}
+        data = {
+            "performance": [row],
+            "effects": [
+                {
+                    **base,
+                    "family": "pretraining",
+                    "contrast": str(i),
+                    "reference": "ref",
+                }
+                for i in range(4)
+            ],
+            "associations": [
+                {**base, "family": "first_block", "contrast": str(i), "outcome": "test"}
+                for i in range(4)
+            ],
+        }
+        consolidate.check_slots(data)
+        for field, value in (("n", -2), ("bacc", 105)):
+            bad = {**row, field: value}
+            with self.assertRaises(ValueError):
+                consolidate.check_slots({**data, "performance": [bad]})
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            consolidate.check_slots({**data, "performance": [row, row]})
+        with self.assertRaisesRegex(ValueError, "family"):
+            consolidate.check_slots({**data, "effects": data["effects"][:-1]})
+
+    def test_retired_rows_keep_their_excel_offsets(self):
+        data = {
+            "effects": [dict(self.result, sample="concordant"), self.result],
+            "associations": [],
+        }
+        (link,) = consolidate.rows_for_review(data)
+        self.assertEqual((link["source"], link["excel_row"]), ("V effects", 3))
+        self.assertEqual(link["direction"], "uncertain")
+        self.assertEqual(json.loads(link["filters"])["sample"], "all")
+
+    def test_waveform_denominator_and_original_values(self):
+        stats = {"blocks": 2, "median": 0.1, "q25": 0.05, "q75": 0.2}
+        row = {
+            "blocks": 2,
+            "expected": 2,
+            "missing": {},
+            "trials": 10,
+            "blocks_without_anchor_metadata": 0,
+            "original_rms_ratio": stats,
+        }
+        row["replayed_within_tolerance"] = 0
+        for key in (
+            "different_trial_r",
+            "replay_r",
+            "replay_max_abs_nominal_uv",
+            "replay_relative_error",
+            "edge_rms_ratio",
+            "centered_rms_ratio",
+        ):
+            row[key] = stats.copy()
+        for method in ("original", "edge", "centered"):
+            row[method + "_r"] = stats.copy()
+            row[method + "_early_r"] = {**stats, "at_least_0.80": 0}
+        sites = ["mi12_Trn1", "mi12_BarTrn1"]
+        waves = {"conditions": {s: deepcopy(row) for s in sites}}
+        quality = [
+            dict(dataset=s, measure=k, total=n, **stats)
+            for s in sites
+            for k, n in {
+                "relationship_trials": 10,
+                "trials": 12,
+                "repaired": 2,
+                **dict.fromkeys(consolidate.ORIGINAL.values()),
+            }.items()
+        ]
+        consolidate.check_waves(waves, quality)
+        for item, field, value in [
+            ("edge_early_r", "blocks", 1),
+            ("edge_r", "q75", 5),
+            ("original_r", "median", 0.2),
+        ]:
+            wrong = deepcopy(waves)
+            wrong["conditions"][sites[0]][item][field] = value
+            with self.assertRaises(ValueError):
+                consolidate.check_waves(wrong, quality)
+
+    def test_changed_archive_member(self):
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "validation.zip"
+            with ZipFile(path, "w") as z:
+                z.writestr(
+                    "manifest.json", json.dumps({"files": {"tables.json": "a" * 64}})
+                )
+                z.writestr("tables.json", b"{}")
+            with self.assertRaisesRegex(ValueError, "Checksum mismatch"):
+                consolidate.archive(path, "manifest.json")

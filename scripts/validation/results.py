@@ -212,7 +212,7 @@ def publish(root, rows, records, counts, issues, identity, questions):
                 {
                     "analysis_id": identifier,
                     "question_scope": "Q1–Q9",
-                    "pipeline": "validation-v1",
+                    "pipeline": "validation-v2",
                 }
             ]
         )

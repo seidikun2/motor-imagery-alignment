@@ -7,7 +7,13 @@ description: Reconstruct or independently review motor-imagery EEG evidence, upd
 
 Run commands from the repository root. Read `scripts/audit/README.md` and `scripts/audit/studies.csv` first. Use one version of the private evidence at a time. Keep a copy of the original bundle.
 
-## Workflow
+## Consolidated packet
+
+For an existing consolidated study, use `uv run --locked python scripts/audit --review results/review --check`. Check that the printed review ID matches the assigned version. The role-specific instructions are in [AGENTS.md](../../../AGENTS.md). Work from **results/review/measurements.json** in a fresh context. Read the two analysis IDs and distinguish the history, validation and waveform sections. Historical results use `history.tables[name].rows`. Validation results use `validation[name]`. The diagnostic uses `waveforms.conditions[task]`. Keep trial counts and unique participants separate.
+
+Before opening the narrative, derive estimates from the measurements and compare them to the saved effects. Do not treat the suggested focus as the only comparison. Inspect the original waveform diagnostic and follow-up on the same trials. Retain historical data for auditing and identify superseded analyses. Test the strongest competing explanation. Report conclusions with their source selectors, participant count, unit, interval and multiplicity family. Independently recompute at least one key result and name any calculation that cannot be checked.
+
+## Earlier snapshots and new analyses
 
 1. Identify the analysis SHA-256, task, source and target session, feature space, calibration budget and comparison. Determine whether the requested measurement already exists. Distinguish recalculating exports, rendering a report and fitting EEG models.
 2. For an existing bundle run `uv run --locked python scripts/audit --snapshot FILE --check`. To prepare independent review, use `--blind results/review.json` in place of `--check`. Give the reviewer only this JSON, the prompt below and relevant protocol or extraction code. Keep the prior narrative, answers and correspondence outside the initial review.

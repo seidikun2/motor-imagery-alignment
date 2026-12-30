@@ -104,11 +104,32 @@ class Native(unittest.TestCase):
             self.assertTrue(np.isnan(x["fixation"][2]).all())
             self.assertTrue(np.isnan(x["task"][3]).all())
             self.assertTrue(np.isfinite(x["task"][:3]).all())
+            # A recording boundary breaks the pair even if both endpoints look clean.
+            with patch.object(
+                native.mi12, "_timeline", return_value=(events, [(1050, 1060)])
+            ):
+                _, cut = native.extract(*inputs)
+                self.assertTrue(np.isnan(cut["fixation"][0]).all())
+                self.assertTrue(np.isnan(cut["cue"][0]).all())
+                self.assertTrue(np.isfinite(cut["task"][0]).all())
             native_data[0]["native_cues"] = 5
             with self.assertRaisesRegex(native.Rejected, "timing"):
                 native.extract(*inputs)
             with self.assertRaisesRegex(native.Rejected, "header"):
                 native.extract(Path("unused.gdf"), *inputs[1:])
+
+    def test_downsampling_preserves_signal_with_large_channel_offsets(self):
+        t = np.arange(2000) / 2000
+        phase = np.random.default_rng(42).uniform(0, 2 * np.pi, (10, 14, 1))
+        x = 10 * np.sin(20 * np.pi * t + phase) + 5 * np.sin(40 * np.pi * t + phase)
+        offsets = 10000 * np.array([-1, 1] * 7)[None, :, None]
+        ids = np.ones(len(x), dtype=bool)
+        target = x[..., ::10]
+        result = native.waveform(x + offsets, target, 2000, ids)
+        self.assertGreater(result["waveform_r"], 0.999)
+        self.assertAlmostEqual(result["native_cache_rms_ratio"], 1, delta=0.01)
+        shifted = native.waveform(x + offsets, np.roll(target, 1, axis=0), 2000, ids)
+        self.assertLess(abs(shifted["waveform_r"]), 0.3)
 
     def test_waveform_gain_is_separate_from_shape(self):
         self.prepare()

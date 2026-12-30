@@ -147,7 +147,8 @@ def waveform(raw, cached, fs, ids):
     if not ids.any():
         return {}
     factor = gcd(200, fs)
-    x = resample_poly(raw[ids], 200 // factor, fs // factor, axis=-1)
+    # A jump from a large channel offset to zero produces a bandpass transient.
+    x = resample_poly(raw[ids], 200 // factor, fs // factor, axis=-1, padtype="edge")
     a, b = [
         band(z - z.mean(axis=1, keepdims=True), 200, BANDS["motor"])[:, :, 20:-20]
         for z in (x, cached[ids])

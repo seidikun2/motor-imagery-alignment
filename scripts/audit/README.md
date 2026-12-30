@@ -2,9 +2,36 @@
 
 This is the entry point for an independent review. The study asks whether a reproducible EEG difference between imagined movements relates to physiology, predicts performance and supports better control. The public code records the protocols, questions and checks. See also the [research workflow](../../AGENTS.md) and [independent-review prompt](../../.agents/skills/mi-review/SKILL.md). Keep the evidence files and all MI-12 results private.
 
-## Native signal follow-up
+## Consolidated review
 
-Stage 28 has a [separate protocol](../validation/README.md) and a timestamped validation archive. Its **questions** worksheet uses the same nine questions with new measurements and limits. Read **tables.json** using the **analysis_id** in **manifest.json**. Keep the matching private prediction ledger on the local machine. The MI9 snapshot command below applies only to the earlier evidence bundles.
+The private review combines MI9-2, validation-v1 and the waveform follow-up. It makes no new EEG predictions. These sources reuse recordings. Keep hand and leg tasks separate. **Validation-v2** is a prospective code revision. Never relabel old results as v2.
+
+Place the private folder at **results/review/**. Its inputs are **history.zip** (MI9-2 with windows), **validation.zip** (the original validation-v1 export) and **followup.zip** (waveform check, original aggregate copies, diagnostic source and checksums). Store a second copy in protected storage. No downloaded code inside an archive is run.
+
+```bash
+uv run --locked python scripts/audit --review results/review --check
+```
+
+Omit `--check` to build **Review.xlsx** and **measurements.json** from the three archives in a fresh folder. A changed packet requires a separate directory. The review ID is the SHA-256 of the exact measurement packet. Retain the two component IDs and the three archive hashes as well. Hashes identify the files. They cannot establish a recording's biological origin.
+
+| Need | Start here |
+| --- | --- |
+| First reading | The private summary for this review ID. Then open **Review.xlsx → Questions**. |
+| Verify an estimate | **Evidence links**. Filter question by *contains* because a contrast can address several questions. Select **source** to jump to the stored row. The sheet and row preserve source order. |
+| Check denominators | **V coverage**, **V status**, **V performance**. Use the matched means in **V effects**. Number of people, visits, pairs, trials and model seeds are different counts. |
+| Check signals | **Waveforms**. The v1 comparisons with zero padding and the `concordant` sensitivity rows remain marked `superseded` for provenance. Exclude them from inference. Reprocessing this comparison does not refit classifiers. |
+| Independent review | Give each reviewer the same **measurements.json**, protocols, frozen code and [prompt](../../.agents/skills/mi-review/SKILL.md). Withhold reports and other reviews. |
+| Full detail | **Index** opens each original table. **Inputs** identifies source files. The original PDFs, editable graphics and methods remain in their respective archives. |
+
+**Review boundaries.** The command checks archive membership, hashes, workbook values, measurement identities, trial counts, original waveform quartiles and central power means and the Holm calculations from exported probabilities. It also checks the source sheet, index and row links in the combined workbook. Review markers apply within their original families. Pointwise intervals need not agree with corrected tests. A null result in a small cohort leaves a range of possible effects. Report that range, the comparator, acquisition cost and both tails of individual change. Avoid retrospective power calculated from the observed effect. Design prospective sensitivity analyses around independent participants, an explicit minimum worthwhile effect and realistic variability.
+
+**Reconstruction levels.** The history can be recalculated from the archived exports, including local calibration scores. Use the command below with the protected originals. This fits historical score-level forecasts. Validation-v1 individual prediction and recording checks require the separate local ledger and original drive. Aggregate arithmetic alone cannot verify the split or reproduce those intervals.
+
+```bash
+uv run --locked python scripts/audit --inputs results/source-exports --snapshot results/review/history.zip --windows results/source-exports/windows.xlsx --no-pdf
+```
+
+The [study register](studies.csv) lists successive analyses. Source availability is recorded by digest in **Inputs**. For new work, keep the frozen packet, add a versioned protocol and record deviations before reviewing outcomes. Use the [literature prompt](../../docs/literature.md) to investigate decisions that the data leave open.
 
 ## Inspect a released analysis
 

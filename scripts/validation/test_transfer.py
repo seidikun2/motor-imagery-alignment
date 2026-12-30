@@ -54,11 +54,13 @@ class Transfer(unittest.TestCase):
         later = rows[1::2]
         self.assertEqual(
             [r["profile"] for r in later],
-            ["high", "other", "high", "unknown", "other", "unknown"],
+            ["high", "other", "unknown", "unknown", "other", "unknown"],
         )
         self.assertEqual(later[0]["prior"]["day"], 3)
         self.assertFalse(later[1]["prior"]["beta_ok"])
-        self.assertEqual(later[2]["prior"]["beta_source"], "beta_task_db")
+        self.assertIsNone(later[2]["prior"]["beta_source"])
+        self.assertIsNone(later[2]["prior"]["beta_ok"])
+        self.assertEqual(later[2]["prior"]["beta_task_db"], 1.0)
         self.assertIsNone(later[3]["prior"]["performance_ok"])
         self.assertFalse(later[4]["prior"]["repeat_ok"])
         self.assertIsNone(later[5]["prior"]["beta_ok"])

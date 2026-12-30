@@ -39,11 +39,12 @@ def _profile(v):
     prior = {
         key: _finite(v.markers.get(key)) for key in ("beta_lateral_db", "beta_task_db")
     }
-    key = "beta_lateral_db" if "beta_lateral_db" in v.markers else "beta_task_db"
+    # Task-only asymmetry has no baseline and cannot establish a motor response.
+    beta = prior["beta_lateral_db"]
     prior.update(
         day=int(v.day),
-        beta_source=key if prior[key] is not None else None,
-        beta_ok=prior[key] > 0 if prior[key] is not None else None,
+        beta_source="beta_lateral_db" if beta is not None else None,
+        beta_ok=beta > 0 if beta is not None else None,
         bacc=None,
         repeat_cosine=None,
         performance_ok=None,

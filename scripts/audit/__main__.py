@@ -246,6 +246,17 @@ def compare(snapshot, current):
         pd.testing.assert_frame_equal(a[k], b[k], check_dtype=False, atol=1e-8, rtol=0)
 
 
+def workbook_sources(doc):
+    sources = {
+        "Inputs": pd.DataFrame.from_dict(doc["inputs"], orient="index")
+        .rename_axis("file")
+        .reset_index()
+    }
+    if doc["legacy_checks"]:
+        sources["Previous reports"] = pd.DataFrame(doc["legacy_checks"])
+    return sources
+
+
 def excel(doc, tables, path):
     opts = {"options": {"strings_to_formulas": False, "strings_to_urls": False}}
     with pd.ExcelWriter(path, engine="xlsxwriter", engine_kwargs=opts) as x:
@@ -263,6 +274,7 @@ def excel(doc, tables, path):
         )
         val = book.add_format({"num_format": "0.0000"})
         prob = book.add_format({"num_format": "[<0.0001]0.00E+00;0.0000"})
+        precise = book.add_format({"num_format": "0.000000E+00"})
         index = book.add_worksheet("Index")
         index.hide_gridlines(2)
         index.freeze_panes(1, 1)
@@ -284,13 +296,10 @@ def excel(doc, tables, path):
         )
         for j, width in enumerate([30, 17, 9, 46, 70]):
             index.set_column(j, j, width)
-        extra = {
-            "Inputs": pd.DataFrame.from_dict(doc["inputs"], orient="index")
-            .rename_axis("file")
-            .reset_index()
-        }
-        if doc["legacy_checks"]:
-            extra["Previous reports"] = pd.DataFrame(doc["legacy_checks"])
+        extra = workbook_sources(doc)
+        for row, (label, value) in enumerate(doc.get("versions", {}).items()):
+            index.write(6 + row * 3, 6, label, header)
+            index.write(7 + row * 3, 6, value)
         for i, (k, df) in enumerate({**tables, **extra}.items(), 1):
             note = doc["tables"].get(k)
             index.set_row(i, 42)
@@ -320,6 +329,8 @@ def excel(doc, tables, path):
                 fmt = (
                     prob
                     if c in ("p", "p_holm", "p_wide", "p_workbook")
+                    else precise
+                    if k == "Waveforms" and c in ("median", "q25", "q75")
                     else val
                     if pd.api.types.is_float_dtype(df[c])
                     else None
@@ -381,14 +392,65 @@ def publish(doc, out, mode, *, pdf=True):
     print(dest / "MI-evidence.zip")
 
 
+def reviewed_sheets(book, doc):
+    """Check navigation and source provenance in the combined workbook."""
+    tabs = dict(doc["tables"])
+    for name, df in workbook_sources(doc).items():
+        tabs[name] = {
+            "rows": df.astype(object).where(df.notna(), None).to_dict("records")
+        }
+    index = book["Index"]
+    if book.sheetnames != ["Index", *tabs] or index.max_row != len(tabs) + 1:
+        raise ValueError("Unexpected review worksheets")
+    for i, pair in enumerate(doc["versions"].items()):
+        if (index.cell(7 + 3 * i, 7).value, index.cell(8 + 3 * i, 7).value) != pair:
+            raise ValueError("Source version differs")
+
+    def link(cell, location):
+        if (
+            not cell.hyperlink
+            or cell.hyperlink.location != location
+            or cell.hyperlink.target
+        ):
+            raise ValueError(
+                f"Unexpected link at {cell.parent.title} {cell.coordinate}"
+            )
+
+    for row, (name, meta) in enumerate(tabs.items(), 2):
+        records = meta["rows"]
+        values = [
+            name,
+            meta.get("evidence", "audit"),
+            len(records),
+            meta.get("source"),
+            meta.get("definition"),
+        ]
+        if [index.cell(row, j).value for j in range(1, 6)] != values:
+            raise ValueError(f"Index differs for {name}")
+        link(index.cell(row, 1), f"'{name}'!A1")
+        sh = book[name]
+        if sh.max_column != len(records[0]) + 2:
+            raise ValueError(f"Unexpected column in {name}")
+        link(sh.cell(1, sh.max_column), "Index!A1")
+        if name == "Evidence links":
+            col = list(records[0]).index("source") + 1
+            for i, record in enumerate(records, 2):
+                link(sh.cell(i, col), f"'{record['source']}'!A{record['excel_row']}")
+    return tabs
+
+
 def check_workbook(archive, doc):
     """Verify the published cell values using a reader separate from the writer."""
-    with ZipFile(archive) as bundle:
-        book = load_workbook(BytesIO(bundle.read("Evidence.xlsx")), read_only=True)
+    if archive.suffix == ".xlsx":
+        book = load_workbook(archive)
+    else:
+        with ZipFile(archive) as bundle:
+            book = load_workbook(BytesIO(bundle.read("Evidence.xlsx")), read_only=True)
     try:
         if book["Index"]["G2"].value != doc["analysis_id"]:
             raise ValueError("Workbook version differs")
-        for name, meta in doc["tables"].items():
+        sheets = reviewed_sheets(book, doc) if "versions" in doc else doc["tables"]
+        for name, meta in sheets.items():
             sheet = book[name]
             expected = meta["rows"]
             if not expected:
@@ -401,7 +463,12 @@ def check_workbook(archive, doc):
                 for key, actual in zip(fields, row, strict=True):
                     value = record[key]
                     if isinstance(value, float) and isinstance(actual, (float, int)):
-                        same = math.isclose(value, actual, rel_tol=1e-14, abs_tol=1e-8)
+                        same = math.isclose(
+                            value,
+                            actual,
+                            rel_tol=1e-14,
+                            abs_tol=1e-14 if name == "Waveforms" else 1e-8,
+                        )
                     else:
                         same = value == actual or (value == "" and actual is None)
                     if not same:
@@ -439,6 +506,61 @@ def blind_input(doc):
         "comparisons": links,
         "tables": {k: v for k, v in doc["tables"].items() if k not in REVIEW},
     }
+
+
+def study_review(root, *, check=False):
+    """Build a private numerical index while preserving the original study archives."""
+    import consolidate
+
+    history = read_snapshot(root / "history.zip")
+    if history["schema"] != CURRENT or "W Comparisons" not in history["tables"]:
+        raise ValueError(
+            "The MI9-2 history including the window experiment is required"
+        )
+    check_workbook(root / "history.zip", history)
+    v, w = consolidate.read_validation(root)
+    packet = consolidate.blind_record(root, blind_input(history), v, w)
+    data = encode(packet)
+    identifier = hashlib.sha256(data).hexdigest()
+    merged = {
+        "analysis_id": identifier,
+        "tables": consolidate.study_tables(history, packet),
+        "versions": {
+            "MI9-2 history": history["analysis_id"],
+            "Validation-v1": w["source_analysis"],
+            "Waveform diagnostic script": w["diagnostic_sha256"],
+        },
+        "legacy_checks": history["legacy_checks"],
+        "inputs": {
+            **{
+                k: {"sha256": digest, "use": "review"}
+                for k, digest in packet["inputs"].items()
+            },
+            **history["inputs"],
+        },
+    }
+    measurements = root / "measurements.json"
+    workbook = root / "Review.xlsx"
+    if workbook.exists() and not measurements.exists():
+        raise ValueError(
+            "Existing workbook without its review packet. Use a fresh folder."
+        )
+    if measurements.exists() and measurements.read_bytes() != data:
+        raise ValueError("Different measurement packet. Use a separate review folder.")
+    if check:
+        if not measurements.exists():
+            raise ValueError("Missing review packet")
+        check_workbook(workbook, merged)
+    else:
+        with TemporaryDirectory(dir=root) as temp:
+            stage = Path(temp)
+            (stage / measurements.name).write_bytes(data)
+            path = stage / workbook.name
+            excel(merged, frames(merged), path)
+            check_workbook(path, merged)
+            path.replace(workbook)
+            (stage / measurements.name).replace(measurements)
+    print("Review", identifier, len(merged["tables"]), "tables verified")
 
 
 def local_spectrum(inputs, path, *, serialized=False):
@@ -501,9 +623,29 @@ def main():
         type=Path,
         help="Attach a complete six-task windows workbook to the study",
     )
+    parser.add_argument(
+        "--review",
+        type=Path,
+        help="Combine MI9-2, validation-v1 and waveform review in DIR",
+    )
     args = parser.parse_args()
     if not __debug__:
         parser.error("Run without -O to enable the historical source checks.")
+    if args.review:
+        if any(
+            [
+                args.inputs,
+                args.snapshot,
+                args.windows,
+                args.blind,
+                args.spectrum,
+                args.legacy,
+                args.no_pdf,
+                args.output != PROJECT / "results/evidence",
+            ]
+        ):
+            parser.error("--review DIR can only be combined with --check")
+        return study_review(args.review, check=args.check)
     saved = read_snapshot(args.snapshot) if args.snapshot else None
     if args.check or args.blind:
         if not saved or args.inputs or args.spectrum or args.legacy or args.windows:
