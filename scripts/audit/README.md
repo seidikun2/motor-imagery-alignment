@@ -2,6 +2,17 @@
 
 This is the entry point for an independent review. The study asks whether a reproducible EEG difference between imagined movements relates to physiology, predicts performance and supports better control. The public code records the protocols, questions and checks. See also the [research workflow](../../AGENTS.md) and [independent-review prompt](../../.agents/skills/mi-review/SKILL.md). Keep the evidence files and all MI-12 results private.
 
+## MI-12 session audit
+
+[Stage 32](../trajectory/Methods.md) is the current operating protocol. Keep the earlier study and its participant roster intact. A historical comparison with eight labeled trials from the new block cannot represent calibration on the same day's Trn alone.
+
+1. Check **questions**, the analysis ID and **coverage**. Interpret session results under **mi12_session**. Other datasets and historical MI-12 tasks have their own samples. Record missing cohorts, missing scores and optional model failures.
+2. In **mi12_qc**, group by series and visit. Check original 20 + 20 cue counts, run, selected_run, recording status and the outcome of each comparison. The private ledger includes within-day offsets, accepted trial positions and predictions. Check losses before reading BACC. Inspect the final third in **qc_over_time**, including people with no eligible tests.
+3. Recompute the two leg-specific correct classification rates from the private scores, splitting at zero. Average them within BarTrn, then average blocks per date, dates per participant and participant means. For each comparison restrict to blocks contributing both measurements before averaging. Verify phase, command and all-cue denominators separately. The command automatically checks the new archive, private ledger hash, calibration selection, main BACC and test count.
+4. Read **same_day**, **profiles** and **profile_effects** separately. Forecasts use earlier labeled days. Report the number of people and dates supporting each profile, change, forecast and quality restriction. Keep diagnosis of sequence predictability in **controls**. Log any additional question as exploratory before reopening the study.
+
+Run the synthetic suite from the repository root with `PYTHONPATH=scripts/validation uv run --locked python -m unittest discover -s scripts/trajectory`. It needs no private recording. Repeating `python3 scripts/study.py --trajectory` with the original inputs creates a new archive and reuses matching caches. Compare analysis IDs and numerical results. Runtime counters, timestamps and archive bytes can differ.
+
 ## Calibration across sessions
 
 Stage 31 runs separately with `python3 scripts/study.py --calibration`. Its [protocol](../validation/Calibration.md) defines the trial costs, primary comparison and sensitivity tests. The new archive includes the nine questions with the applicable selectors and limitations. The historical consolidation below remains pinned to the original versions. Do not pass calibration output as validation-v1.

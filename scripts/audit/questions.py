@@ -593,3 +593,56 @@ def calibration_questions():
     table = validation_questions()[["id", "question"]].copy()
     table[["table", "measurement", "limit"]] = rows
     return table
+
+
+def trajectory_questions():
+    """Stage 32 uses the same questions and documents which decisions remain open."""
+    table = validation_questions()[["id", "question"]].copy()
+    table[["table", "measurement", "limit"]] = [
+        (
+            "trajectories",
+            "repeat, crossnobis and dispersion",
+            "A contrast in tangent space cannot establish intrinsic dimension.",
+        ),
+        (
+            "effects",
+            "history and adaptation within each cohort",
+            "Keep hands, legs, training and feedback separate.",
+        ),
+        (
+            "same_day",
+            "Trn power or geometry and BarTrn BACC",
+            "Motor imagery, attention and muscle signals can coexist.",
+        ),
+        (
+            "profile_effects",
+            "later change, persistence and future prediction",
+            "A flat or uncertain slope cannot establish a learning ceiling.",
+        ),
+        (
+            "effects",
+            "current vs frozen and historical alignment vs centering",
+            "The primary frozen comparison uses current Trn quality limits.",
+        ),
+        (
+            "unavailable",
+            "No new cross-person transfer",
+            "Prior donor comparisons remain exploratory.",
+        ),
+        (
+            "unavailable",
+            "No expert ranking",
+            "Performance alone cannot establish motor skill.",
+        ),
+        (
+            "performance",
+            "phase, command, wrong and miss",
+            "Fixation is cued attention. Free control needs new continuous measurements.",
+        ),
+        (
+            "effects",
+            "models, capacity and calibration",
+            "EEGNet updates test training duration. Archived probes do not test fine-tuning.",
+        ),
+    ]
+    return table

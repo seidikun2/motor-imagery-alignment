@@ -2,7 +2,21 @@
 
 Does a stable EEG contrast help us decode left and right imagery on a later day? The hand cohorts and the MI-12 leg protocol have distinct sensors, timing and controls. Analyze them separately.
 
-## Calibration across sessions
+## MI-12 and learning across sessions
+
+Run [stage 32](scripts/trajectory/Methods.md) from this repository with the original drive mounted. Keep the trusted **WAP-China-Analysis** (or **WAP-Data-Analysis**) and **motor-imagery-foundation-models** projects beside this checkout. The first supplies the recording catalog and signal checks. The second supplies the native reader and optional historical Round 4 files. Preserve local results and caches.
+
+```bash
+python3 scripts/study.py --trajectory
+```
+
+**Primary MI-12 protocol.** For each BarTrn use the last complete Trn that ended before it on the same date, even after an incomplete repeat. Count exactly 40 original cues, 20 per leg, before artifact rejection. A selected Trn that fails signal checks excludes the comparison. Fit the primary models on retained Trn trials only. Use BarTrn only for testing. The separate historical comparison can use labeled trials from the current block. Both analyses are retrospective.
+
+Open **results/trajectory-*.zip** locally. Read **Report-PT.pdf** or **Report-EN.pdf** and check **Results.xlsx → questions, coverage, mi12_qc, qc_over_time**. The archive includes editable SVGs, **Methods.md**, **tables.json** and hashes. The local **trajectory.parts** directory stores trial records. Keep both private. Exit code 2 indicates no eligible primary tests. Check the diagnostic tables before interpreting any other estimates.
+
+The default includes all available local cohorts and EEGNet when its isolated environment loads. Use `--models` with no values to skip new network fits. **--wap** selects the trusted WAP checkout, **--wap-root** overrides its configured GDF path and **--foundation** selects the companion checkout. The full WAP trial audit requires original GDFs on the first run. Subsequent runs reuse compatible features and network scores. See the [audit guide](scripts/audit/README.md) for reproduction and review.
+
+## Historical calibration across sessions
 
 The [calibration protocol](scripts/validation/Calibration.md) tests whether mapping current covariances to an earlier training day improves left versus right leg decoding over feature centering. The primary condition is MI-12 with bar feedback. See the [scientific writing guide](SCIENTIFIC_WRITING_STYLE.md) for reporting and the [study register](scripts/audit/studies.csv) for analysis history.
 

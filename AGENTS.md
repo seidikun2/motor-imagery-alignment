@@ -2,6 +2,10 @@
 
 Start with the [study record](scripts/audit/README.md#consolidated-review), [chronology](scripts/audit/studies.csv) and [review skill](.agents/skills/mi-review/SKILL.md). The study asks whether reproducible motor imagery EEG differences support better control. [questions.py](scripts/audit/questions.py) defines the nine questions. Keep discovery, validation and changes proposed for a future run separate.
 
+## MI-12 recording protocol
+
+Use the [stage 32 protocol](scripts/trajectory/Methods.md) for current MI-12 decisions. Select the last complete Trn ending before each same-day BarTrn, based on exactly 20 original cues per leg before signal exclusions. Skip verified incomplete repeats. Never replace a failed selected Trn with a better earlier run. Verify original WAP trial masks, losses by participant and date, late quality changes and sensitivity to screening. Fit only on Trn for the primary replay. Keep the historical within-block, cross-day and recorded behavioral outcomes separate.
+
 ## Scientific writing
 
 Before answering or drafting or reviewing a report, look for [SCIENTIFIC_WRITING_STYLE.md](SCIENTIFIC_WRITING_STYLE.md) in the project root. If present, read it and apply its guidance subject to the current request. Otherwise follow the current prompt. Use the same evidence in every language. Lead with the finding, its comparator, uncertainty and main limitation. Cite primary sources beside claims and distinguish examples from measurements. The project guide adapts version 0.6 and preserves the Portuguese terminology.
@@ -18,6 +22,10 @@ When independent agents are requested, give each a fresh context, the same verif
 | Software and presentation | Trace data to tables and figures. Test malformed inputs. Check labels, units, formatting, duplication and library usage. |
 
 The editor reconciles these reviews after collection. Record self-review explicitly if independent review is unavailable. A second rendering is not an independent analysis. Use [the literature prompt](docs/literature.md) for unresolved external evidence.
+
+## Decisions and stopping rules
+
+Start each review by defining the decision for each affected study question. Use the existing [review skill](.agents/skills/mi-review/SKILL.md) to inventory the evidence and schedule independent checks before fitting models. Record what could change the decision, the available inputs and the stopping rule. Keep this record with the private evidence. Reopen a completed comparison only for a documented error, a change in the target question or informative new evidence.
 
 ## Engineering and release
 

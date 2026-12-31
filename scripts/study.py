@@ -21,13 +21,16 @@ def main():
     mode = (
         args.pop(0)
         if args
-        and args[0] in ("--study", "--learning", "--validation", "--calibration")
+        and args[0]
+        in ("--study", "--learning", "--validation", "--calibration", "--trajectory")
         else "--study"
     )
     module = "mi_alignment.comparison" + (".learning" if mode == "--learning" else "")
     target = ["scripts/validation"] if mode == "--validation" else ["-m", module]
     if mode == "--calibration":
         target = ["scripts/validation", "--calibration"]
+    if mode == "--trajectory":
+        target = ["scripts/trajectory"]
     opts = []
     requested = args[args.index("--models") + 1 :] if "--models" in args else None
     if not {"--help", "-h"}.intersection(args) and (

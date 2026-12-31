@@ -7,6 +7,17 @@ description: Reconstruct or independently review motor-imagery EEG evidence, upd
 
 Run commands from the repository root. Read `scripts/audit/README.md` and `scripts/audit/studies.csv` first. Use one version of the private evidence at a time. Keep a copy of the original bundle.
 
+## Plan before analysis
+
+1. For each of the nine questions, link the strongest existing result to its inputs. Record the competing explanation, the practical decision, and what would justify stopping, continuing or declaring the evidence inconclusive. Keep a separate list of exploratory ideas.
+2. Before reading other reviews, each requested independent reviewer identifies missing controls, calculations possible from the current files, and checks requiring trial records, original signals or new data. The editor reconciles overlapping proposals, specifies the comparison family and freezes the plan before execution.
+3. Run independent work together. While models run, audit coverage, reproduce prior effects, assess individual trajectories in disjoint periods and design the competing tests. A classifier comparison and a test of physiological specificity can share test trials while answering distinct questions.
+4. Record the result, uncertainty, source, limitations and decision for each question. Distinguish prediction of initial level from prediction of later change. Keep unclear profiles unclassified. Report new exploratory tests separately and carry forward only comparisons capable of changing a decision.
+
+## MI-12 session replay
+
+Apply [stage 32](../../../scripts/trajectory/Methods.md) and its [audit checklist](../../../scripts/audit/README.md#mi-12-session-audit). Reconstruct the calibration choice from raw counts and acquisition order before checking exclusions. Challenge the claim with a later incomplete attempt, a failed last complete recording and mismatched WAP positions. Verify how many participants and dates survive each screen. Audit full Trn calibration and retrospective within-block estimates separately. Distinguish initial level from subsequent change, and paired fixation from unprompted rest.
+
 ## Reporting new calibration evidence
 
 Apply [the writing guide](../../../SCIENTIFIC_WRITING_STYLE.md) to summaries, figures and captions. For stage 31, use [the calibration protocol](../../../scripts/validation/Calibration.md) and its own analysis ID. Check the first-trial and later-trial denominators separately. Verify acquisition costs, matched trials, calibration label access and failures from the private ledger. Trace effects through the questions, performance, budgets, physiology and effects tables. Never substitute this archive for validation-v1.
